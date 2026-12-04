@@ -4,16 +4,19 @@ import terser from '@rollup/plugin-terser';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 
+const devMode = process.env.NODE_ENV === 'development';
+const external = ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'];
+
 export default defineConfig([
-  // ESM build
+  // ESM build + declarations
   {
     input: 'src/index.ts',
     output: {
       file: 'dist/index.mjs',
       format: 'esm',
-      sourcemap: true,
+      sourcemap: devMode
     },
-    external: ['react', 'react-dom'],
+    external,
     plugins: [
       nodeResolve(),
       commonjs(),
@@ -23,18 +26,7 @@ export default defineConfig([
         declarationDir: 'dist',
         exclude: ['**/*.test.*', '**/__tests__/**']
       }),
-      terser({
-        compress: {
-          drop_console: true,
-          drop_debugger: true,
-          pure_funcs: ['console.log'],
-        },
-        mangle: {
-          properties: {
-            regex: /^_/
-          }
-        }
-      })
+      ...(devMode ? [] : [terser()])
     ]
   },
   // CJS build
@@ -43,10 +35,10 @@ export default defineConfig([
     output: {
       file: 'dist/index.cjs',
       format: 'cjs',
-      sourcemap: true,
+      sourcemap: devMode,
       exports: 'named'
     },
-    external: ['react', 'react-dom'],
+    external,
     plugins: [
       nodeResolve(),
       commonjs(),
@@ -55,18 +47,7 @@ export default defineConfig([
         declaration: false,
         exclude: ['**/*.test.*', '**/__tests__/**']
       }),
-      terser({
-        compress: {
-          drop_console: true,
-          drop_debugger: true,
-          pure_funcs: ['console.log'],
-        },
-        mangle: {
-          properties: {
-            regex: /^_/
-          }
-        }
-      })
+      ...(devMode ? [] : [terser()])
     ]
   }
 ]);

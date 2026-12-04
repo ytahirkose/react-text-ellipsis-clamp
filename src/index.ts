@@ -1,2 +1,2 @@
-export { Ellipsis } from "./Ellipsis";
-export type { EllipsisProps } from "./Ellipsis";
+export { Ellipsis } from './Ellipsis';
+export type { EllipsisProps, EllipsisToggleRenderProps } from './Ellipsis';

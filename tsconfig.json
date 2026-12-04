@@ -1,20 +1,17 @@
 {
   "compilerOptions": {
-    "target": "ES2019",
-    "module": "ES2020",
-    "moduleResolution": "Node",
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "declaration": true,
-    "emitDeclarationOnly": false,
     "outDir": "dist",
     "rootDir": "src",
     "strict": true,
     "skipLibCheck": true,
     "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
-    "removeComments": true,
-    "importsNotUsedAsValues": "remove"
+    "esModuleInterop": true
   },
   "include": ["src"],
-  "exclude": ["**/*.test.*", "**/__tests__/**", "**/node_modules/**"]
+  "exclude": ["**/*.test.*", "**/__tests__/**", "**/node_modules/**", "dist"]
 }

@@ -69,10 +69,21 @@ function App() {
 |------|------|---------|-------------|
 | `maxLines` | `number` | `2` | Number of lines to show before truncation |
 | `expandable` | `boolean` | `false` | Show expand/collapse toggle button |
-| `as` | `keyof JSX.IntrinsicElements` | `"div"` | HTML element to render |
+| `expanded` | `boolean` | - | Controlled expanded state |
+| `defaultExpanded` | `boolean` | `false` | Initial expanded state (uncontrolled) |
+| `onExpandChange` | `(expanded: boolean) => void` | - | Fired when expanded state changes |
+| `onTruncateChange` | `(isTruncated: boolean) => void` | - | Fired when overflow truncation changes |
+| `expandText` | `React.ReactNode` | `"Show more"` | Custom expand button label |
+| `collapseText` | `React.ReactNode` | `"Show less"` | Custom collapse button label |
+| `renderToggle` | `(props: EllipsisToggleRenderProps) => React.ReactNode` | - | Custom toggle renderer |
+| `alwaysShowToggle` | `boolean` | `false` | Always show toggle even when text does not overflow |
+| `tooltip` | `boolean \| string` | `false` | Show native `title` tooltip when truncated or custom string |
+| `toggleClassName` | `string` | - | Custom class for the default toggle button |
+| `toggleStyle` | `React.CSSProperties` | - | Custom inline style for the default toggle button |
+| `as` | `keyof React.JSX.IntrinsicElements` | `"div"` | HTML element to render |
 | `children` | `React.ReactNode` | - | Content to truncate |
 | `style` | `React.CSSProperties` | - | Custom styles (merged with clamp styles) |
-| `...rest` | `Omit<JSX.IntrinsicElements[T], "ref" \| "children">` | - | All other props passed to the element |
+| `...rest` | `Omit<React.JSX.IntrinsicElements[T], "ref" \| "children">` | - | All other props passed to the element |
 
 ## Examples
 
@@ -170,7 +181,7 @@ For older browsers, the component gracefully degrades to show the full text.
 Full TypeScript support is included:
 
 ```tsx
-import { Ellipsis, EllipsisProps } from 'react-multiline-ellipsis';
+import { Ellipsis, EllipsisProps } from 'react-text-ellipsis-clamp';
 
 // Type-safe props
 const props: EllipsisProps<'p'> = {

@@ -1,40 +1,17 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## 1.1.0 - 2026-12-05
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## [Unreleased]
-
-## [1.0.0] - 2025-01-18
-
-### Added
-- Initial release of react-text-ellipsis-clamp
-- Basic ellipsis functionality with CSS `-webkit-line-clamp`
-- `maxLines` prop to control number of visible lines
-- `expandable` prop to add toggle functionality
-- `as` prop to render as different HTML elements
-- Full TypeScript support with type definitions
-- Comprehensive test suite with Jest and React Testing Library
-- Dual bundle support (CJS and ESM)
-- GitHub Actions CI/CD pipeline
-- Complete documentation with examples
-- Browser compatibility information
-- Accessibility features with ARIA attributes
+### Fixes
+- **Critical UX Fix:** Moved the expand/collapse toggle button outside the `-webkit-line-clamp` / `overflow: hidden` container (rendered as a sibling fragment) so the button is never clipped when text overflows.
+- **External JSX Runtime:** Added `react/jsx-runtime` and `react/jsx-dev-runtime` to Rollup `external` so React's JSX runtime is never bundled into `dist/`.
+- Fixed TypeScript polymorphic `as` prop typing (`React.JSX.IntrinsicElements`) so `<Ellipsis as="p">` works without `as any`.
+- Added standard CSS `lineClamp` alongside `WebkitLineClamp`.
+- Removed dead duplicate files (`src/Ellipsis.min.tsx`, `rollup.min.config.js`, `scripts/dual-bundle.cjs`) and unsafe Terser flags.
 
 ### Features
-- CSS-only solution for optimal performance
-- Zero external dependencies
-- Tree-shakable bundle
-- Responsive design support
-- Custom styling support
-- Forward ref support
-- Proper display name for debugging
-
-### Technical Details
-- Built with TypeScript 5.4+
-- Compatible with React 16.8+
-- Supports all modern browsers
-- MIT license
-- Full test coverage
+- Added real overflow detection (`ResizeObserver` + scroll vs client size check) with `alwaysShowToggle?: boolean`.
+- Added controlled & uncontrolled expansion: `expanded`, `defaultExpanded`, `onExpandChange`.
+- Added truncation callback & native tooltip: `onTruncateChange`, `tooltip`.
+- Added customization props: `expandText`, `collapseText`, `renderToggle`, `toggleClassName`, `toggleStyle`.
+- Upgraded dev/test dependencies (TypeScript 5.9, Rollup 4, Jest 30, React 19 testing support, ESLint 9).
