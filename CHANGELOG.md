@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 - 2026-12-05
+
+### Improvements
+- **Tooltip & Nested Content:** `tooltip={true}` now extracts plain text recursively from nested React elements/numbers, and automatically hides the redundant truncation tooltip while expanded.
+- **Edge-Case Hardening:** Normalized `maxLines` to `>= 1` and suppressed the toggle button for empty `children` unless `alwaysShowToggle` is enabled.
+- **Interactive Playground:** Rewrote `demo/index.html` into a modern dark/light zero-build React 19 + `./dist/index.mjs` playground featuring `maxLines` & width sliders (`ResizeObserver` verification), inside-vs-outside clamp comparison, and live JSX preview.
+- **Documentation:** Slimmed `README.md` for npm clarity and added comprehensive `docs/GUIDE.md`.
+
 ## 1.1.0 - 2026-12-05
 
 ### Fixes

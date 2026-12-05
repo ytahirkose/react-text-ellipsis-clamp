@@ -1,315 +1,823 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>React Text Ellipsis Clamp - Live Demo</title>
-    <meta name="description" content="Live demo of react-text-ellipsis-clamp - A minimal React component for multiline text truncation with CSS-only line-clamp">
-    <meta name="keywords" content="react, ellipsis, line-clamp, text truncation, multiline, component, demo">
-    
-    <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://ytahirkose.github.io/react-text-ellipsis-clamp/">
-    <meta property="og:title" content="React Text Ellipsis Clamp - Live Demo">
-    <meta property="og:description" content="Live demo of react-text-ellipsis-clamp - A minimal React component for multiline text truncation">
-    <meta property="og:image" content="https://ytahirkose.github.io/react-text-ellipsis-clamp/og-image.png">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>react-text-ellipsis-clamp — Interactive Playground</title>
+  <meta name="description" content="Zero-dependency React multiline ellipsis clamp with ResizeObserver overflow detection and accessible expand/collapse controls." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236366f1'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' font-size='32' font-family='system-ui' font-weight='700' fill='white'%3E...%3C/text%3E%3C/svg%3E" />
 
-    <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image">
-    <meta property="twitter:url" content="https://ytahirkose.github.io/react-text-ellipsis-clamp/">
-    <meta property="twitter:title" content="React Text Ellipsis Clamp - Live Demo">
-    <meta property="twitter:description" content="Live demo of react-text-ellipsis-clamp - A minimal React component for multiline text truncation">
-    <meta property="twitter:image" content="https://ytahirkose.github.io/react-text-ellipsis-clamp/og-image.png">
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19.1.1",
+        "react/": "https://esm.sh/react@19.1.1/",
+        "react/jsx-runtime": "https://esm.sh/react@19.1.1/jsx-runtime",
+        "react-dom": "https://esm.sh/react-dom@19.1.1",
+        "react-dom/": "https://esm.sh/react-dom@19.1.1/",
+        "react-dom/client": "https://esm.sh/react-dom@19.1.1/client"
+      }
+    }
+  </script>
 
-    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
-            line-height: 1.6;
-            color: #333;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-        
-        .header {
-            text-align: center;
-            color: white;
-            margin-bottom: 40px;
-        }
-        
-        .header h1 {
-            font-size: 3rem;
-            margin-bottom: 10px;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
-        }
-        
-        .header p {
-            font-size: 1.2rem;
-            opacity: 0.9;
-        }
-        
-        .demo-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
-            gap: 30px;
-            margin-bottom: 40px;
-        }
-        
-        .demo-card {
-            background: white;
-            border-radius: 12px;
-            padding: 25px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-        }
-        
-        .demo-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
-        }
-        
-        .demo-card h3 {
-            color: #2c3e50;
-            margin-bottom: 15px;
-            font-size: 1.3rem;
-        }
-        
-        .demo-content {
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 8px;
-            border: 1px solid #e9ecef;
-            margin-bottom: 15px;
-        }
-        
-        .code-block {
-            background: #2d3748;
-            color: #e2e8f0;
-            padding: 15px;
-            border-radius: 6px;
-            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-            font-size: 14px;
-            overflow-x: auto;
-            margin-top: 15px;
-        }
-        
-        .install-section {
-            background: white;
-            border-radius: 12px;
-            padding: 30px;
-            text-align: center;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-        }
-        
-        .install-code {
-            background: #2d3748;
-            color: #e2e8f0;
-            padding: 20px;
-            border-radius: 8px;
-            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-            font-size: 16px;
-            margin: 20px 0;
-            display: inline-block;
-        }
-        
-        .badges {
-            display: flex;
-            justify-content: center;
-            gap: 15px;
-            margin: 20px 0;
-            flex-wrap: wrap;
-        }
-        
-        .badge {
-            display: inline-block;
-            padding: 8px 16px;
-            background: #667eea;
-            color: white;
-            text-decoration: none;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 500;
-            transition: background 0.3s ease;
-        }
-        
-        .badge:hover {
-            background: #5a6fd8;
-        }
-        
-        .footer {
-            text-align: center;
-            color: white;
-            margin-top: 40px;
-            opacity: 0.8;
-        }
-    </style>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #111827;
+      --surface-2: #1a2234;
+      --border: #263147;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #818cf8;
+      --accent-strong: #6366f1;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --code-bg: #070a12;
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    html[data-theme="light"] {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #4f46e5;
+      --accent-strong: #4338ca;
+      --accent-soft: rgba(79, 70, 229, 0.1);
+      --ok: #059669;
+      --ok-soft: rgba(5, 150, 105, 0.1);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --code-bg: #0f172a;
+      --shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      font-size: clamp(1.5rem, 2.5vw, 2.15rem);
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+    }
+
+    .pill.accent {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+
+    .pill.ok {
+      background: var(--ok-soft);
+      border-color: transparent;
+      color: var(--ok);
+    }
+
+    .pill.warn {
+      background: var(--warn-soft);
+      border-color: transparent;
+      color: var(--warn);
+    }
+
+    .pill.danger {
+      background: var(--danger-soft);
+      border-color: transparent;
+      color: var(--danger);
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.96rem;
+      max-width: 680px;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:hover { border-color: var(--accent); }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--accent-strong);
+      border-color: var(--accent-strong);
+      color: #fff;
+    }
+
+    .btn-primary:hover { filter: brightness(1.08); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 330px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .control-group {
+      margin-bottom: 16px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.83rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .control-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--accent);
+      font-size: 0.8rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-strong);
+      cursor: pointer;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.86rem;
+    }
+
+    input[type="text"]:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .checks {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .check-label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 0.86rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .check-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent-strong);
+      cursor: pointer;
+    }
+
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    .chip {
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .stage-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .preview-shell {
+      background: var(--surface-2);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      overflow-x: auto;
+    }
+
+    .resizable-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      transition: width 0.08s linear;
+      max-width: 100%;
+    }
+
+    .meta-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+
+    .custom-toggle-btn {
+      margin-top: 8px;
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--accent);
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .compare-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: var(--surface-2);
+    }
+
+    .compare-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 0.83rem;
+      font-weight: 700;
+    }
+
+    .broken-clamp {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 0.92rem;
+    }
+
+    pre.code {
+      background: var(--code-bg);
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      overflow-x: auto;
+      line-height: 1.55;
+      border: 1px solid var(--border);
+    }
+  </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>📝 React Text Ellipsis Clamp</h1>
-            <p>Ultra-lightweight React component (165 bytes gzipped) for multiline text truncation</p>
-            <div style="margin-top: 20px; display: flex; justify-content: center; gap: 20px; flex-wrap: wrap;">
-                <span style="background: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 14px;">📦 165 bytes gzipped</span>
-                <span style="background: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 14px;">⚡ Zero dependencies</span>
-                <span style="background: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 14px;">🎯 CSS-only</span>
-                <span style="background: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-size: 14px;">🔥 Production ready</span>
-            </div>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-row">
+          <h1>react-text-ellipsis-clamp</h1>
+          <span class="pill accent">v1.2.0</span>
+          <span class="pill ok">~1.2 KB gzipped · 0 deps</span>
+          <span class="pill" id="runtime-badge">Initializing...</span>
         </div>
-        
-        <div id="root"></div>
-        
-        <div class="install-section">
-            <h2>🚀 Get Started</h2>
-            <div class="install-code">npm install react-text-ellipsis-clamp</div>
-            <div class="badges">
-                <a href="https://github.com/ytahirkose/react-text-ellipsis-clamp" class="badge">📚 GitHub</a>
-                <a href="https://www.npmjs.com/package/react-text-ellipsis-clamp" class="badge">📦 NPM</a>
-                <a href="https://github.com/ytahirkose/react-text-ellipsis-clamp/issues" class="badge">🐛 Issues</a>
-            </div>
-        </div>
-        
-        <div class="footer">
-            <p>Made with ❤️ by <a href="https://github.com/ytahirkose" style="color: white;">Yaşar Tahir Köse</a></p>
-        </div>
-    </div>
+        <p class="subtitle">
+          Multiline CSS <code>line-clamp</code> with real <code>ResizeObserver</code> overflow detection,
+          sibling expand/collapse toggle (never clipped!), controlled state, and native tooltip support.
+        </p>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="theme-btn">☀️ Light mode</button>
+        <a class="btn" href="https://github.com/ytahirkose/react-text-ellipsis-clamp/blob/main/docs/GUIDE.md" target="_blank" rel="noreferrer">Full Guide</a>
+        <a class="btn btn-primary" href="https://github.com/ytahirkose/react-text-ellipsis-clamp" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </div>
+    </header>
 
-    <script type="text/babel">
-        const { useState, useMemo, forwardRef } = React;
+    <div id="app-root"></div>
+  </div>
 
-        // Ellipsis component
-        const Ellipsis = forwardRef((props, ref) => {
-            const {
-                maxLines = 2,
-                expandable = false,
-                as = "div",
-                style,
-                children,
-                ...rest
-            } = props;
+  <script type="module">
+    const PRESETS = {
+      long: "Design systems work best when every primitive solves one hard browser edge case cleanly. Putting an interactive Show more button inside a CSS -webkit-line-clamp container clips the button itself whenever text overflows! Rendering the toggle as an external sibling backed by ResizeObserver guarantees crisp ellipsis truncation, automatic hiding when short copy already fits, and effortless keyboard accessibility.",
+      medium: "ResizeObserver watches the clamped box width in real time. Drag the width slider wider or increase maxLines until all text fits — the toggle hides automatically.",
+      short: "Short copy fits on one line without clipping."
+    };
 
-            const [expanded, setExpanded] = useState(false);
-            const Tag = as;
+    const htmlEl = document.documentElement;
+    const themeBtn = document.getElementById('theme-btn');
+    themeBtn.addEventListener('click', () => {
+      const next = htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      htmlEl.setAttribute('data-theme', next);
+      themeBtn.textContent = next === 'dark' ? '☀️ Light mode' : '🌙 Dark mode';
+    });
 
-            const clampStyle = useMemo(() => {
-                if (expanded) return style || {};
-                return {
-                    display: "-webkit-box",
-                    WebkitLineClamp: maxLines,
-                    WebkitBoxOrient: "vertical",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    ...(style || {})
-                };
-            }, [expanded, maxLines, style]);
+    const runtimeBadge = document.getElementById('runtime-badge');
+    const rootEl = document.getElementById('app-root');
 
-            return React.createElement(Tag, {
-                ref: ref,
-                style: clampStyle,
-                ...rest
-            }, [
-                children,
-                expandable && React.createElement('button', {
-                    key: 'toggle',
-                    type: "button",
-                    onClick: () => setExpanded((v) => !v),
-                    'aria-expanded': expanded,
-                    style: {
-                        background: "none",
-                        border: "none",
-                        padding: 0,
-                        margin: "0 0 0 .25rem",
-                        cursor: "pointer",
-                        textDecoration: "underline",
-                        font: "inherit",
-                        color: "#667eea"
-                    }
-                }, expanded ? "Show less" : "Show more")
-            ]);
-        });
+    function buildSnippet(s) {
+      const props = [`maxLines={${s.maxLines}}`, 'expandable'];
+      if (s.expandText !== 'Show more') props.push(`expandText=${JSON.stringify(s.expandText)}`);
+      if (s.collapseText !== 'Show less') props.push(`collapseText=${JSON.stringify(s.collapseText)}`);
+      if (s.alwaysShowToggle) props.push('alwaysShowToggle');
+      if (s.tooltip) props.push('tooltip');
+      props.push('onTruncateChange={setIsTruncated}');
+      return `<div style={{ width: ${s.width} }}>\n  <Ellipsis\n    ${props.join('\n    ')}\n  >\n    {text}\n  </Ellipsis>\n</div>`;
+    }
 
-        Ellipsis.displayName = "Ellipsis";
+    function mountReactApp(React, createRoot, Ellipsis) {
+      const { useState, useCallback, createElement: h } = React;
+      runtimeBadge.textContent = 'Live React 19 + dist/index.mjs';
+      runtimeBadge.className = 'pill ok';
 
-        const App = () => {
-            const longText = `Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.`;
+      function Playground() {
+        const [maxLines, setMaxLines] = useState(2);
+        const [width, setWidth] = useState(420);
+        const [preset, setPreset] = useState('long');
+        const [text, setText] = useState(PRESETS.long);
+        const [expandText, setExpandText] = useState('Show more');
+        const [collapseText, setCollapseText] = useState('Show less');
+        const [alwaysShowToggle, setAlwaysShowToggle] = useState(false);
+        const [tooltip, setTooltip] = useState(true);
+        const [isTruncated, setIsTruncated] = useState(false);
+        const [expanded, setExpanded] = useState(false);
+        const [copied, setCopied] = useState(false);
 
-            return React.createElement('div', { className: 'demo-grid' }, [
-                React.createElement('div', { key: 'basic', className: 'demo-card' },
-                    React.createElement('h3', null, 'Basic Usage (2 lines)'),
-                    React.createElement('div', { className: 'demo-content' },
-                        React.createElement(Ellipsis, { maxLines: 2 }, longText)
-                    ),
-                    React.createElement('div', { className: 'code-block' }, 
-                        `<Ellipsis maxLines={2}>
-  {longText}
-</Ellipsis>`
-                    )
-                ),
-                
-                React.createElement('div', { key: 'expandable', className: 'demo-card' },
-                    React.createElement('h3', null, 'Expandable (3 lines)'),
-                    React.createElement('div', { className: 'demo-content' },
-                        React.createElement(Ellipsis, { maxLines: 3, expandable: true }, longText)
-                    ),
-                    React.createElement('div', { className: 'code-block' }, 
-                        `<Ellipsis maxLines={3} expandable>
-  {longText}
-</Ellipsis>`
-                    )
-                ),
-                
-                React.createElement('div', { key: 'paragraph', className: 'demo-card' },
-                    React.createElement('h3', null, 'As Paragraph Element'),
-                    React.createElement('div', { className: 'demo-content' },
-                        React.createElement(Ellipsis, { as: 'p', maxLines: 2 }, longText)
-                    ),
-                    React.createElement('div', { className: 'code-block' }, 
-                        `<Ellipsis as="p" maxLines={2}>
-  {longText}
-</Ellipsis>`
-                    )
-                ),
-                
-                React.createElement('div', { key: 'custom', className: 'demo-card' },
-                    React.createElement('h3', null, 'Custom Styling'),
-                    React.createElement('div', { className: 'demo-content' },
-                        React.createElement(Ellipsis, { 
-                            maxLines: 2, 
-                            style: { color: '#e74c3c', fontSize: '18px', fontWeight: 'bold' } 
-                        }, longText)
-                    ),
-                    React.createElement('div', { className: 'code-block' }, 
-                        `<Ellipsis 
-  maxLines={2} 
-  style={{ 
-    color: '#e74c3c', 
-    fontSize: '18px',
-    fontWeight: 'bold'
-  }}
->
-  {longText}
-</Ellipsis>`
-                    )
-                )
-            ]);
+        const handleTruncateChange = useCallback((val) => {
+          setIsTruncated(val);
+        }, []);
+
+        const copyCode = () => {
+          const code = buildSnippet({ maxLines, width, expandText, collapseText, alwaysShowToggle, tooltip });
+          navigator.clipboard?.writeText(code).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }).catch(() => {});
         };
 
-        ReactDOM.render(React.createElement(App), document.getElementById('root'));
-    </script>
+        return h('div', { className: 'layout' },
+          // Controls Panel
+          h('aside', { className: 'card' },
+            h('div', { className: 'card-title' }, 'Playground Controls'),
+            h('div', { className: 'control-group' },
+              h('div', { className: 'control-label' },
+                h('span', null, 'maxLines'),
+                h('span', { className: 'control-value' }, String(maxLines))
+              ),
+              h('input', {
+                type: 'range',
+                min: 1,
+                max: 5,
+                value: maxLines,
+                onChange: (e) => setMaxLines(Number(e.target.value))
+              })
+            ),
+            h('div', { className: 'control-group' },
+              h('div', { className: 'control-label' },
+                h('span', null, 'Container width (ResizeObserver)'),
+                h('span', { className: 'control-value' }, `${width}px`)
+              ),
+              h('input', {
+                type: 'range',
+                min: 260,
+                max: 680,
+                step: 10,
+                value: width,
+                onChange: (e) => setWidth(Number(e.target.value))
+              })
+            ),
+            h('div', { className: 'control-group' },
+              h('div', { className: 'control-label' }, h('span', null, 'Sample text')),
+              h('div', { className: 'preset-row' },
+                Object.entries({ long: 'Long', medium: 'Medium', short: 'Short' }).map(([key, label]) =>
+                  h('button', {
+                    key,
+                    type: 'button',
+                    className: `chip ${preset === key ? 'active' : ''}`,
+                    onClick: () => { setPreset(key); setText(PRESETS[key]); setExpanded(false); }
+                  }, label)
+                )
+              ),
+              h('textarea', {
+                rows: 3,
+                style: { marginTop: '8px', resize: 'vertical' },
+                value: text,
+                onChange: (e) => { setPreset('custom'); setText(e.target.value); }
+              })
+            ),
+            h('div', { className: 'control-group row-2' },
+              h('div', null,
+                h('div', { className: 'control-label' }, h('span', null, 'expandText')),
+                h('input', {
+                  type: 'text',
+                  value: expandText,
+                  onChange: (e) => setExpandText(e.target.value)
+                })
+              ),
+              h('div', null,
+                h('div', { className: 'control-label' }, h('span', null, 'collapseText')),
+                h('input', {
+                  type: 'text',
+                  value: collapseText,
+                  onChange: (e) => setCollapseText(e.target.value)
+                })
+              )
+            ),
+            h('div', { className: 'checks' },
+              h('label', { className: 'check-label' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: alwaysShowToggle,
+                  onChange: (e) => setAlwaysShowToggle(e.target.checked)
+                }),
+                'alwaysShowToggle (even when text fits)'
+              ),
+              h('label', { className: 'check-label' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: tooltip,
+                  onChange: (e) => setTooltip(e.target.checked)
+                }),
+                'tooltip (native title when truncated)'
+              ),
+              h('label', { className: 'check-label' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: expanded,
+                  onChange: (e) => setExpanded(e.target.checked)
+                }),
+                'expanded (controlled state)'
+              )
+            )
+          ),
+
+          // Live Stage
+          h('main', { className: 'stage-stack' },
+            h('section', { className: 'card' },
+              h('div', { className: 'card-title' },
+                h('span', null, 'Live ResizeObserver Stage'),
+                h('div', { className: 'meta-bar', style: { marginBottom: 0 } },
+                  h('span', { className: `pill ${isTruncated ? 'warn' : 'ok'}` },
+                    isTruncated ? 'Overflow: Truncated' : 'Overflow: Fits'
+                  ),
+                  h('span', { className: 'pill' }, expanded ? 'State: Expanded' : `Clamped: ${maxLines} lines`)
+                )
+              ),
+              h('div', { className: 'preview-shell' },
+                h('div', { className: 'resizable-box', style: { width: `${width}px` } },
+                  h(Ellipsis, {
+                    maxLines,
+                    expandable: true,
+                    expanded,
+                    onExpandChange: setExpanded,
+                    onTruncateChange: handleTruncateChange,
+                    expandText: expandText || 'Show more',
+                    collapseText: collapseText || 'Show less',
+                    alwaysShowToggle,
+                    tooltip,
+                    toggleStyle: { color: 'var(--accent)', fontWeight: 600, fontSize: '0.88rem' }
+                  }, text)
+                )
+              ),
+              h('p', { style: { fontSize: '0.82rem', color: 'var(--muted)', marginTop: '10px' } },
+                tooltip && isTruncated && !expanded
+                  ? 'Tip: Hover over the clamped paragraph above to inspect the native browser title tooltip.'
+                  : 'Resize the container width slider or switch to "Short" — ResizeObserver automatically hides the toggle when text fits.'
+              )
+            ),
+
+            // Inside-clamp vs Outside-clamp comparison
+            h('section', { className: 'card' },
+              h('div', { className: 'card-title' }, 'Why Sibling Toggle Matters (Inside vs Outside Clamp)'),
+              h('div', { className: 'compare-grid' },
+                h('div', { className: 'compare-box' },
+                  h('div', { className: 'compare-head' },
+                    h('span', null, 'Naive Inside-Clamp'),
+                    h('span', { className: 'pill danger' }, 'Button clipped!')
+                  ),
+                  h('div', { className: 'broken-clamp' },
+                    PRESETS.long,
+                    ' ',
+                    h('button', {
+                      type: 'button',
+                      className: 'custom-toggle-btn',
+                      style: { marginTop: 0, display: 'inline' }
+                    }, 'Show more')
+                  )
+                ),
+                h('div', { className: 'compare-box' },
+                  h('div', { className: 'compare-head' },
+                    h('span', null, 'react-text-ellipsis-clamp'),
+                    h('span', { className: 'pill ok' }, 'Clean sibling toggle')
+                  ),
+                  h(Ellipsis, {
+                    maxLines: 2,
+                    expandable: true,
+                    tooltip: true,
+                    toggleStyle: { color: 'var(--accent)', fontWeight: 600, fontSize: '0.88rem' }
+                  }, PRESETS.long)
+                )
+              )
+            ),
+
+            // Generated JSX Code
+            h('section', { className: 'card' },
+              h('div', { className: 'card-title' },
+                h('span', null, 'Generated JSX'),
+                h('button', { type: 'button', className: 'btn', onClick: copyCode }, copied ? 'Copied!' : 'Copy snippet')
+              ),
+              h('pre', { className: 'code' },
+                buildSnippet({ maxLines, width, expandText, collapseText, alwaysShowToggle, tooltip })
+              )
+            )
+          )
+        );
+      }
+
+      createRoot(rootEl).render(h(Playground));
+    }
+
+    function mountFallbackApp() {
+      runtimeBadge.textContent = 'Standalone DOM Mode';
+      runtimeBadge.className = 'pill accent';
+
+      const state = {
+        maxLines: 2,
+        width: 420,
+        preset: 'long',
+        text: PRESETS.long,
+        expandText: 'Show more',
+        collapseText: 'Show less',
+        alwaysShowToggle: false,
+        tooltip: true,
+        expanded: false,
+        isTruncated: false
+      };
+
+      rootEl.innerHTML = `
+        <div class="layout">
+          <aside class="card">
+            <div class="card-title">Playground Controls</div>
+            <div class="control-group">
+              <div class="control-label"><span>maxLines</span><span class="control-value" id="fb-lines-val">2</span></div>
+              <input id="fb-lines" type="range" min="1" max="5" value="2" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>Container width (ResizeObserver)</span><span class="control-value" id="fb-width-val">420px</span></div>
+              <input id="fb-width" type="range" min="260" max="680" step="10" value="420" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>Sample text</span></div>
+              <div class="preset-row">
+                <button type="button" class="chip active" data-preset="long">Long</button>
+                <button type="button" class="chip" data-preset="medium">Medium</button>
+                <button type="button" class="chip" data-preset="short">Short</button>
+              </div>
+              <textarea id="fb-text" rows="3" style="margin-top:8px;resize:vertical;"></textarea>
+            </div>
+            <div class="control-group row-2">
+              <div><div class="control-label"><span>expandText</span></div><input id="fb-expand" type="text" value="Show more" /></div>
+              <div><div class="control-label"><span>collapseText</span></div><input id="fb-collapse" type="text" value="Show less" /></div>
+            </div>
+            <div class="checks">
+              <label class="check-label"><input id="fb-always" type="checkbox" /> alwaysShowToggle</label>
+              <label class="check-label"><input id="fb-tooltip" type="checkbox" checked /> tooltip</label>
+              <label class="check-label"><input id="fb-expanded" type="checkbox" /> expanded</label>
+            </div>
+          </aside>
+          <main class="stage-stack">
+            <section class="card">
+              <div class="card-title">
+                <span>Live ResizeObserver Stage</span>
+                <span class="pill warn" id="fb-trunc-pill">Overflow: Checking...</span>
+              </div>
+              <div class="preview-shell">
+                <div class="resizable-box" id="fb-box" style="width:420px;">
+                  <div id="fb-clamp"></div>
+                  <button type="button" class="custom-toggle-btn" id="fb-toggle">Show more</button>
+                </div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-title"><span>Generated JSX</span></div>
+              <pre class="code" id="fb-code"></pre>
+            </section>
+          </main>
+        </div>
+      `;
+
+      const clampEl = document.getElementById('fb-clamp');
+      const boxEl = document.getElementById('fb-box');
+      const toggleBtn = document.getElementById('fb-toggle');
+      const truncPill = document.getElementById('fb-trunc-pill');
+      const codeEl = document.getElementById('fb-code');
+      const textInput = document.getElementById('fb-text');
+      textInput.value = state.text;
+
+      function measure() {
+        if (!state.expanded) {
+          state.isTruncated = clampEl.scrollHeight > clampEl.clientHeight + 1 || clampEl.scrollWidth > clampEl.clientWidth + 1;
+        }
+        truncPill.textContent = state.isTruncated ? 'Overflow: Truncated' : 'Overflow: Fits';
+        truncPill.className = `pill ${state.isTruncated ? 'warn' : 'ok'}`;
+        const show = state.alwaysShowToggle || state.expanded || state.isTruncated;
+        toggleBtn.style.display = show ? 'inline-block' : 'none';
+        clampEl.title = state.tooltip && !state.expanded && state.isTruncated ? state.text : '';
+      }
+
+      function render() {
+        boxEl.style.width = `${state.width}px`;
+        clampEl.textContent = state.text;
+        if (state.expanded) {
+          clampEl.removeAttribute('style');
+        } else {
+          clampEl.style.display = '-webkit-box';
+          clampEl.style.webkitLineClamp = String(state.maxLines);
+          clampEl.style.webkitBoxOrient = 'vertical';
+          clampEl.style.overflow = 'hidden';
+          clampEl.style.textOverflow = 'ellipsis';
+        }
+        toggleBtn.textContent = state.expanded ? (state.collapseText || 'Show less') : (state.expandText || 'Show more');
+        toggleBtn.setAttribute('aria-expanded', String(state.expanded));
+        document.getElementById('fb-expanded').checked = state.expanded;
+        codeEl.textContent = buildSnippet(state);
+        requestAnimationFrame(measure);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(measure).observe(clampEl);
+      }
+
+      document.getElementById('fb-lines').addEventListener('input', (e) => {
+        state.maxLines = Number(e.target.value);
+        document.getElementById('fb-lines-val').textContent = String(state.maxLines);
+        render();
+      });
+      document.getElementById('fb-width').addEventListener('input', (e) => {
+        state.width = Number(e.target.value);
+        document.getElementById('fb-width-val').textContent = `${state.width}px`;
+        render();
+      });
+      textInput.addEventListener('input', (e) => { state.text = e.target.value; render(); });
+      document.getElementById('fb-expand').addEventListener('input', (e) => { state.expandText = e.target.value; render(); });
+      document.getElementById('fb-collapse').addEventListener('input', (e) => { state.collapseText = e.target.value; render(); });
+      document.getElementById('fb-always').addEventListener('change', (e) => { state.alwaysShowToggle = e.target.checked; render(); });
+      document.getElementById('fb-tooltip').addEventListener('change', (e) => { state.tooltip = e.target.checked; render(); });
+      document.getElementById('fb-expanded').addEventListener('change', (e) => { state.expanded = e.target.checked; render(); });
+      toggleBtn.addEventListener('click', () => { state.expanded = !state.expanded; render(); });
+      rootEl.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          rootEl.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.text = PRESETS[btn.dataset.preset];
+          textInput.value = state.text;
+          state.expanded = false;
+          render();
+        });
+      });
+
+      render();
+    }
+
+    const distEntry = window.location.pathname.includes('/demo/') ? '../dist/index.mjs' : './dist/index.mjs';
+    if (window.location.protocol === 'file:') {
+      mountFallbackApp();
+    } else {
+      try {
+        const [ReactMod, ReactDOMClient, Lib] = await Promise.all([
+          import('react'),
+          import('react-dom/client'),
+          import(distEntry)
+        ]);
+        mountReactApp(ReactMod.default || ReactMod, ReactDOMClient.createRoot, Lib.Ellipsis);
+      } catch {
+        mountFallbackApp();
+      }
+    }
+  </script>
 </body>
 </html>

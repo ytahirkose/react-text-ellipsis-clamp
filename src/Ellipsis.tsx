@@ -48,6 +48,19 @@ type EllipsisComponent = (<T extends IntrinsicEl = 'div'>(
   displayName?: string;
 };
 
+function extractTextContent(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractTextContent).join('');
+  }
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractTextContent(node.props.children);
+  }
+  return '';
+}
+
 const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
   (
     {
@@ -82,6 +95,11 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
     const isControlled = controlledExpanded !== undefined;
     const isExpanded = isControlled ? controlledExpanded : uncontrolledExpanded;
+    const normalizedMaxLines = Number.isFinite(maxLines) ? Math.max(1, Math.floor(maxLines)) : 2;
+    const hasContent = useMemo(
+      () => React.Children.toArray(children).some((child) => child !== ''),
+      [children]
+    );
 
     const setRefs = useCallback(
       (node: HTMLElement | null) => {
@@ -107,6 +125,17 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
     useEffect(() => {
       if (!shouldMeasure || isExpanded) {
+        return;
+      }
+
+      if (!hasContent) {
+        setHasMeasuredSize(true);
+        setIsTruncated((prev) => {
+          if (prev) {
+            onTruncateChangeRef.current?.(false);
+          }
+          return false;
+        });
         return;
       }
 
@@ -143,7 +172,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         window.addEventListener('resize', measure);
         return () => window.removeEventListener('resize', measure);
       }
-    }, [shouldMeasure, isExpanded, maxLines, children]);
+    }, [shouldMeasure, isExpanded, normalizedMaxLines, children, hasContent]);
 
     const Tag = as as React.ElementType;
 
@@ -153,21 +182,26 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       }
       return {
         display: '-webkit-box',
-        WebkitLineClamp: maxLines,
-        lineClamp: maxLines,
+        WebkitLineClamp: normalizedMaxLines,
+        lineClamp: normalizedMaxLines,
         WebkitBoxOrient: 'vertical',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         ...(style || {})
       };
-    }, [isExpanded, maxLines, style]);
+    }, [isExpanded, normalizedMaxLines, style]);
+
+    const tooltipText = useMemo(
+      () => (tooltip === true ? extractTextContent(children) : ''),
+      [tooltip, children]
+    );
 
     const resolvedTitle =
       title ??
       (typeof tooltip === 'string'
         ? tooltip
-        : tooltip === true && isTruncated && typeof children === 'string'
-          ? children
+        : tooltip === true && !isExpanded && isTruncated && tooltipText
+          ? tooltipText
           : undefined);
 
     const textElement = (
@@ -180,7 +214,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       return textElement;
     }
 
-    const showToggle = alwaysShowToggle || isExpanded || !hasMeasuredSize || isTruncated;
+    const showToggle = alwaysShowToggle || (hasContent && (isExpanded || !hasMeasuredSize || isTruncated));
 
     const toggleElement = showToggle
       ? renderToggle

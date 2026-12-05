@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Ellipsis } from '../src/Ellipsis';
 
@@ -191,5 +191,144 @@ describe('Ellipsis', () => {
     expect(element.getAttribute('data-testid')).toBe('ellipsis');
     expect(element.getAttribute('class')).toBe('custom-class');
     expect(element.getAttribute('id')).toBe('test-id');
+  });
+
+  it('respects alwaysShowToggle even when text does not overflow', () => {
+    const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 40 });
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 40 });
+
+    try {
+      render(
+        <Ellipsis expandable alwaysShowToggle toggleClassName="my-toggle" toggleStyle={{ color: 'blue' }}>
+          Short text
+        </Ellipsis>
+      );
+      const btn = screen.getByRole('button', { name: 'Show more' });
+      expect(btn).toBeInTheDocument();
+      expect(btn).toHaveClass('my-toggle');
+      expect(btn).toHaveStyle({ color: 'rgb(0, 0, 255)' });
+    } finally {
+      if (origScrollHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+      } else {
+        delete (HTMLElement.prototype as any).scrollHeight;
+      }
+      if (origClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+      } else {
+        delete (HTMLElement.prototype as any).clientHeight;
+      }
+    }
+  });
+
+  it('updates truncation and toggle visibility on dynamic text and ResizeObserver updates', () => {
+    const onTruncateChange = jest.fn();
+    const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    const origRO = (globalThis as any).ResizeObserver;
+
+    let roCallback: (() => void) | null = null;
+    (globalThis as any).ResizeObserver = class {
+      constructor(cb: () => void) {
+        roCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    };
+
+    let currentScrollHeight = 100;
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 40 });
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => currentScrollHeight
+    });
+
+    try {
+      const { rerender } = render(
+        <Ellipsis expandable onTruncateChange={onTruncateChange}>
+          {longText}
+        </Ellipsis>
+      );
+
+      expect(onTruncateChange).toHaveBeenLastCalledWith(true);
+      expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+
+      // Dynamic text length shrinks -> no longer truncated
+      currentScrollHeight = 36;
+      rerender(
+        <Ellipsis expandable onTruncateChange={onTruncateChange}>
+          Short
+        </Ellipsis>
+      );
+      expect(onTruncateChange).toHaveBeenLastCalledWith(false);
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+      // Container narrows via ResizeObserver -> becomes truncated again
+      currentScrollHeight = 80;
+      act(() => {
+        roCallback?.();
+      });
+      expect(onTruncateChange).toHaveBeenLastCalledWith(true);
+      expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+    } finally {
+      (globalThis as any).ResizeObserver = origRO;
+      if (origScrollHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+      } else {
+        delete (HTMLElement.prototype as any).scrollHeight;
+      }
+      if (origClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+      } else {
+        delete (HTMLElement.prototype as any).clientHeight;
+      }
+    }
+  });
+
+  it('extracts nested element tooltip text, hides auto-tooltip when expanded, and handles empty children', () => {
+    const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 40 });
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 90 });
+
+    try {
+      const { container, rerender } = render(
+        <Ellipsis expandable tooltip maxLines={0}>
+          <span>Hello </span>
+          <strong>world</strong>
+        </Ellipsis>
+      );
+      const element = container.firstChild as HTMLElement;
+      expect(element.getAttribute('title')).toBe('Hello world');
+      expect((element.style as any).webkitLineClamp || element.style.getPropertyValue('-webkit-line-clamp')).toBe('1');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+      expect(element.getAttribute('title')).toBeNull();
+
+      rerender(
+        <Ellipsis expandable tooltip="Custom tooltip" title="Explicit title">
+          {longText}
+        </Ellipsis>
+      );
+      expect(element.getAttribute('title')).toBe('Explicit title');
+
+      rerender(<Ellipsis expandable>{''}</Ellipsis>);
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    } finally {
+      if (origScrollHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+      } else {
+        delete (HTMLElement.prototype as any).scrollHeight;
+      }
+      if (origClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+      } else {
+        delete (HTMLElement.prototype as any).clientHeight;
+      }
+    }
   });
 });

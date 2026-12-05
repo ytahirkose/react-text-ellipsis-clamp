@@ -1,6 +1,6 @@
 {
   "name": "react-text-ellipsis-clamp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Lightweight React component to clamp multiline text with CSS line-clamp, overflow detection, and optional expand/collapse controls. Zero runtime dependencies, full TypeScript support.",
   "author": {
     "name": "Yaşar Tahir Köse",
@@ -8,10 +8,10 @@
     "url": "https://github.com/ytahirkose"
   },
   "license": "MIT",
-  "homepage": "https://github.com/ytahirkose/react-text-ellipsis-clamp",
+  "homepage": "https://ytahirkose.github.io/react-text-ellipsis-clamp/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ytahirkose/react-text-ellipsis-clamp.git"
+    "url": "git+https://github.com/ytahirkose/react-text-ellipsis-clamp.git"
   },
   "bugs": {
     "url": "https://github.com/ytahirkose/react-text-ellipsis-clamp/issues"
