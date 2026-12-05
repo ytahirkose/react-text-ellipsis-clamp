@@ -2,6 +2,8 @@ import React, { useMemo, useState, useEffect, useRef, useCallback, forwardRef } 
 
 type IntrinsicEl = keyof React.JSX.IntrinsicElements;
 
+export type EllipsisMode = 'end' | 'middle';
+
 export type EllipsisToggleRenderProps = {
   expanded: boolean;
   toggle: () => void;
@@ -11,6 +13,14 @@ export type EllipsisToggleRenderProps = {
 export type EllipsisProps<T extends IntrinsicEl = 'div'> = {
   /** Number of lines to display before truncating (default: 2) */
   maxLines?: number;
+  /** Truncation strategy: CSS end-clamp or binary-searched middle truncation (default: "end") */
+  mode?: EllipsisMode;
+  /** Ratio of preserved prefix vs suffix when mode="middle" (default: 0.55, clamped 0.1..0.9) */
+  middleRatio?: number;
+  /** Custom ellipsis string inserted during JS binary-search truncation (default: "...") */
+  ellipsisText?: string;
+  /** Place expand/collapse toggle inline on the final clamped line instead of below the block (default: false) */
+  inlineToggle?: boolean;
   /** Whether to show an expand/collapse toggle button */
   expandable?: boolean;
   /** Controlled expanded state */
@@ -61,10 +71,48 @@ function extractTextContent(node: React.ReactNode): string {
   return '';
 }
 
+function clampMiddleRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 0.55;
+  return Math.min(0.9, Math.max(0.1, ratio));
+}
+
+function formatMiddleText(
+  text: string,
+  totalChars: number,
+  ratio: number,
+  ellipsisText: string
+): string {
+  if (totalChars >= text.length) {
+    return text;
+  }
+  if (totalChars <= 0) {
+    return ellipsisText;
+  }
+  const prefixLen = Math.round(totalChars * ratio);
+  const suffixLen = totalChars - prefixLen;
+  const prefix = prefixLen > 0 ? text.slice(0, prefixLen).trimEnd() : '';
+  const suffix = suffixLen > 0 ? text.slice(text.length - suffixLen).trimStart() : '';
+  return `${prefix}${ellipsisText}${suffix}`;
+}
+
+function formatEndText(text: string, totalChars: number, ellipsisText: string): string {
+  if (totalChars >= text.length) {
+    return text;
+  }
+  if (totalChars <= 0) {
+    return ellipsisText;
+  }
+  return `${text.slice(0, totalChars).trimEnd()}${ellipsisText}`;
+}
+
 const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
   (
     {
       maxLines = 2,
+      mode = 'end',
+      middleRatio = 0.55,
+      ellipsisText = '...',
+      inlineToggle = false,
       expandable = false,
       expanded: controlledExpanded,
       defaultExpanded = false,
@@ -88,17 +136,27 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     const [uncontrolledExpanded, setUncontrolledExpanded] = useState(defaultExpanded);
     const [isTruncated, setIsTruncated] = useState(false);
     const [hasMeasuredSize, setHasMeasuredSize] = useState(false);
+    const [truncatedText, setTruncatedText] = useState<string | null>(null);
 
     const innerRef = useRef<HTMLElement | null>(null);
+    const toggleMeasureRef = useRef<HTMLElement | null>(null);
     const onTruncateChangeRef = useRef(onTruncateChange);
     onTruncateChangeRef.current = onTruncateChange;
 
     const isControlled = controlledExpanded !== undefined;
     const isExpanded = isControlled ? controlledExpanded : uncontrolledExpanded;
     const normalizedMaxLines = Number.isFinite(maxLines) ? Math.max(1, Math.floor(maxLines)) : 2;
+    const clampedRatio = clampMiddleRatio(middleRatio);
+    const usesMeasuredTruncation = mode === 'middle' || inlineToggle;
+
     const hasContent = useMemo(
       () => React.Children.toArray(children).some((child) => child !== ''),
       [children]
+    );
+    const plainText = useMemo(() => extractTextContent(children), [children]);
+    const expandLabelText = useMemo(
+      () => extractTextContent(expandText) || 'Show more',
+      [expandText]
     );
 
     const setRefs = useCallback(
@@ -121,7 +179,17 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       onExpandChange?.(next);
     }, [isExpanded, isControlled, onExpandChange]);
 
-    const shouldMeasure = expandable || onTruncateChange !== undefined || tooltip === true;
+    const updateTruncatedState = useCallback((next: boolean) => {
+      setIsTruncated((prev) => {
+        if (prev !== next) {
+          onTruncateChangeRef.current?.(next);
+        }
+        return next;
+      });
+    }, []);
+
+    const shouldMeasure =
+      usesMeasuredTruncation || expandable || onTruncateChange !== undefined || tooltip === true;
 
     useEffect(() => {
       if (!shouldMeasure || isExpanded) {
@@ -130,12 +198,8 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
       if (!hasContent) {
         setHasMeasuredSize(true);
-        setIsTruncated((prev) => {
-          if (prev) {
-            onTruncateChangeRef.current?.(false);
-          }
-          return false;
-        });
+        setTruncatedText(null);
+        updateTruncatedState(false);
         return;
       }
 
@@ -145,19 +209,204 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       }
 
       const measure = () => {
-        if (el.clientHeight === 0 && el.scrollHeight === 0) {
+        if (
+          el.clientHeight === 0 &&
+          el.scrollHeight === 0 &&
+          el.clientWidth === 0 &&
+          el.scrollWidth === 0
+        ) {
           setHasMeasuredSize(false);
           return;
         }
-        setHasMeasuredSize(true);
-        const truncated =
-          el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
-        setIsTruncated((prev) => {
-          if (prev !== truncated) {
-            onTruncateChangeRef.current?.(truncated);
+
+        if (!usesMeasuredTruncation) {
+          setHasMeasuredSize(true);
+          setTruncatedText(null);
+          const truncated =
+            el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+          updateTruncatedState(truncated);
+          return;
+        }
+
+        if (!plainText) {
+          setHasMeasuredSize(true);
+          setTruncatedText(null);
+          updateTruncatedState(false);
+          return;
+        }
+
+        const doc = el.ownerDocument || (typeof document !== 'undefined' ? document : null);
+        if (!doc) {
+          return;
+        }
+
+        const computed =
+          typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+            ? window.getComputedStyle(el)
+            : el.style;
+
+        const padX =
+          (parseFloat(computed.paddingLeft) || 0) + (parseFloat(computed.paddingRight) || 0);
+        const borderX =
+          (parseFloat(computed.borderLeftWidth) || 0) +
+          (parseFloat(computed.borderRightWidth) || 0);
+        const rectWidth =
+          typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().width : 0;
+        const rawContentWidth =
+          rectWidth > 0 ? rectWidth - padX - borderX : el.clientWidth - padX;
+        const contentWidth = Math.max(0, rawContentWidth || el.clientWidth);
+
+        const probe = doc.createElement('div');
+        probe.style.position = 'absolute';
+        probe.style.visibility = 'hidden';
+        probe.style.pointerEvents = 'none';
+        probe.style.zIndex = '-1';
+        probe.style.top = '-9999px';
+        probe.style.left = '-9999px';
+        probe.style.boxSizing = 'border-box';
+        probe.style.padding = '0';
+        probe.style.border = '0';
+        probe.style.margin = '0';
+        probe.style.width = contentWidth > 0 ? `${contentWidth}px` : 'auto';
+        probe.style.fontFamily = computed.fontFamily;
+        probe.style.fontSize = computed.fontSize;
+        probe.style.fontWeight = computed.fontWeight;
+        probe.style.fontStyle = computed.fontStyle;
+        probe.style.letterSpacing = computed.letterSpacing;
+        probe.style.lineHeight = computed.lineHeight;
+        probe.style.wordBreak = computed.wordBreak;
+        probe.style.overflowWrap = computed.overflowWrap;
+        probe.style.whiteSpace = computed.whiteSpace;
+
+        const mountTarget = el.parentElement || doc.body;
+        mountTarget.appendChild(probe);
+
+        try {
+          const textNode = doc.createTextNode('M');
+          probe.style.whiteSpace = 'nowrap';
+          probe.appendChild(textNode);
+          const rectH =
+            typeof probe.getBoundingClientRect === 'function'
+              ? probe.getBoundingClientRect().height
+              : 0;
+          const probeLineH = rectH > 0 ? rectH : probe.offsetHeight;
+          const parsedLineH = parseFloat(computed.lineHeight);
+          const singleLineH =
+            probeLineH > 0
+              ? probeLineH
+              : Number.isFinite(parsedLineH) && parsedLineH > 0
+                ? parsedLineH
+                : 0;
+
+          let toggleProbeNode: HTMLElement | null = null;
+          let spaceNode: Text | null = null;
+          if (inlineToggle && expandable) {
+            spaceNode = doc.createTextNode(' ');
+            if (toggleMeasureRef.current) {
+              toggleProbeNode = toggleMeasureRef.current.cloneNode(true) as HTMLElement;
+            } else {
+              const btn = doc.createElement('button');
+              btn.type = 'button';
+              btn.textContent = expandLabelText;
+              if (toggleClassName) btn.className = toggleClassName;
+              btn.style.background = 'none';
+              btn.style.border = 'none';
+              btn.style.padding = '0';
+              btn.style.margin = '0';
+              btn.style.font = 'inherit';
+              btn.style.display = 'inline';
+              btn.style.whiteSpace = 'nowrap';
+              if (toggleStyle) {
+                Object.assign(btn.style, toggleStyle);
+              }
+              toggleProbeNode = btn;
+            }
           }
-          return truncated;
-        });
+
+          let lineWithToggleH = singleLineH;
+          if (singleLineH > 0 && toggleProbeNode && spaceNode) {
+            probe.appendChild(spaceNode);
+            probe.appendChild(toggleProbeNode);
+            const withToggleRectH =
+              typeof probe.getBoundingClientRect === 'function'
+                ? probe.getBoundingClientRect().height
+                : 0;
+            lineWithToggleH = Math.max(
+              singleLineH,
+              withToggleRectH > 0 ? withToggleRectH : probe.offsetHeight
+            );
+            probe.removeChild(spaceNode);
+            probe.removeChild(toggleProbeNode);
+          }
+
+          probe.style.whiteSpace = computed.whiteSpace || '';
+          const maxAllowedHeight =
+            singleLineH > 0
+              ? singleLineH * (normalizedMaxLines - 1) + lineWithToggleH + 1
+              : el.clientHeight > 0
+                ? el.clientHeight + 1
+                : Number.POSITIVE_INFINITY;
+
+          const checkWidth = contentWidth > 0;
+          const doesOverflow = () => {
+            const hOverflow = probe.scrollHeight > maxAllowedHeight;
+            const wOverflow = checkWidth && probe.scrollWidth > contentWidth + 1;
+            return hOverflow || wOverflow;
+          };
+
+          textNode.data = plainText;
+          const overflowsSelf = doesOverflow();
+
+          if (!overflowsSelf && !(inlineToggle && expandable && alwaysShowToggle)) {
+            setHasMeasuredSize(true);
+            setTruncatedText(null);
+            updateTruncatedState(false);
+            return;
+          }
+
+          if (toggleProbeNode && spaceNode) {
+            probe.appendChild(spaceNode);
+            probe.appendChild(toggleProbeNode);
+            if (!overflowsSelf && !doesOverflow()) {
+              setHasMeasuredSize(true);
+              setTruncatedText(null);
+              updateTruncatedState(false);
+              return;
+            }
+          }
+
+          let lo = 0;
+          let hi = plainText.length;
+          let best = 0;
+
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            const candidate =
+              mode === 'middle'
+                ? formatMiddleText(plainText, mid, clampedRatio, ellipsisText)
+                : formatEndText(plainText, mid, ellipsisText);
+            textNode.data = candidate;
+            if (!doesOverflow()) {
+              best = mid;
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+
+          const finalString =
+            best >= plainText.length
+              ? plainText
+              : mode === 'middle'
+                ? formatMiddleText(plainText, best, clampedRatio, ellipsisText)
+                : formatEndText(plainText, best, ellipsisText);
+
+          setHasMeasuredSize(true);
+          setTruncatedText(finalString);
+          updateTruncatedState(overflowsSelf || finalString !== plainText);
+        } finally {
+          mountTarget.removeChild(probe);
+        }
       };
 
       measure();
@@ -172,12 +421,39 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         window.addEventListener('resize', measure);
         return () => window.removeEventListener('resize', measure);
       }
-    }, [shouldMeasure, isExpanded, normalizedMaxLines, children, hasContent]);
+    }, [
+      shouldMeasure,
+      isExpanded,
+      usesMeasuredTruncation,
+      normalizedMaxLines,
+      mode,
+      clampedRatio,
+      ellipsisText,
+      inlineToggle,
+      expandable,
+      alwaysShowToggle,
+      plainText,
+      expandLabelText,
+      toggleClassName,
+      toggleStyle,
+      children,
+      hasContent,
+      updateTruncatedState
+    ]);
 
     const Tag = as as React.ElementType;
 
     const clampStyle = useMemo<React.CSSProperties>(() => {
       if (isExpanded) {
+        return style || {};
+      }
+      if (usesMeasuredTruncation) {
+        if (hasMeasuredSize) {
+          return {
+            overflow: 'hidden',
+            ...(style || {})
+          };
+        }
         return style || {};
       }
       return {
@@ -189,38 +465,39 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         textOverflow: 'ellipsis',
         ...(style || {})
       };
-    }, [isExpanded, normalizedMaxLines, style]);
-
-    const tooltipText = useMemo(
-      () => (tooltip === true ? extractTextContent(children) : ''),
-      [tooltip, children]
-    );
+    }, [isExpanded, usesMeasuredTruncation, hasMeasuredSize, normalizedMaxLines, style]);
 
     const resolvedTitle =
       title ??
       (typeof tooltip === 'string'
         ? tooltip
-        : tooltip === true && !isExpanded && isTruncated && tooltipText
-          ? tooltipText
+        : tooltip === true && !isExpanded && isTruncated && plainText
+          ? plainText
           : undefined);
 
-    const textElement = (
-      <Tag ref={setRefs} style={clampStyle} title={resolvedTitle} {...rest}>
-        {children}
-      </Tag>
-    );
-
-    if (!expandable) {
-      return textElement;
-    }
-
-    const showToggle = alwaysShowToggle || (hasContent && (isExpanded || !hasMeasuredSize || isTruncated));
+    const showToggle =
+      expandable &&
+      (alwaysShowToggle || (hasContent && (isExpanded || !hasMeasuredSize || isTruncated)));
 
     const toggleElement = showToggle
       ? renderToggle
-        ? renderToggle({ expanded: isExpanded, toggle, isTruncated })
+        ? inlineToggle
+          ? (
+            <span
+              ref={(node) => {
+                toggleMeasureRef.current = node;
+              }}
+              style={{ display: 'inline', whiteSpace: 'nowrap' }}
+            >
+              {renderToggle({ expanded: isExpanded, toggle, isTruncated })}
+            </span>
+          )
+          : renderToggle({ expanded: isExpanded, toggle, isTruncated })
         : (
           <button
+            ref={(node) => {
+              toggleMeasureRef.current = node;
+            }}
             type="button"
             onClick={toggle}
             aria-expanded={isExpanded}
@@ -229,7 +506,9 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
               background: 'none',
               border: 'none',
               padding: 0,
-              margin: '.25rem 0 0 0',
+              margin: inlineToggle ? 0 : '.25rem 0 0 0',
+              display: inlineToggle ? 'inline' : undefined,
+              whiteSpace: inlineToggle ? 'nowrap' : undefined,
               cursor: 'pointer',
               textDecoration: 'underline',
               font: 'inherit',
@@ -241,9 +520,32 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         )
       : null;
 
+    const renderedBody =
+      !isExpanded && usesMeasuredTruncation && truncatedText !== null ? truncatedText : children;
+
+    if (!expandable) {
+      return (
+        <Tag ref={setRefs} style={clampStyle} title={resolvedTitle} {...rest}>
+          {renderedBody}
+        </Tag>
+      );
+    }
+
+    if (inlineToggle) {
+      return (
+        <Tag ref={setRefs} style={clampStyle} title={resolvedTitle} {...rest}>
+          {renderedBody}
+          {toggleElement ? ' ' : null}
+          {toggleElement}
+        </Tag>
+      );
+    }
+
     return (
       <>
-        {textElement}
+        <Tag ref={setRefs} style={clampStyle} title={resolvedTitle} {...rest}>
+          {renderedBody}
+        </Tag>
         {toggleElement}
       </>
     );

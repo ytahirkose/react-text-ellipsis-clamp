@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 - 2026-12-06
+
+### Features
+- **Middle Truncation (`mode="middle"`, `middleRatio`, `ellipsisText`):** Added responsive binary-searched middle truncation preserving prefix + ellipsis + suffix (`middleRatio` default `0.55`, clamped `0.1..0.9`) for long filenames, wallet hashes, and URLs.
+- **Inline Same-Line Toggle (`inlineToggle`):** Added `inlineToggle?: boolean` so `expandText` / `collapseText` renders inline inside the container on the final line while binary search accounts for the toggle width.
+- **Interactive Demo & Tests:** Added `mode="middle"` filename/wallet/URL truncator controls (`width` & `middleRatio` sliders) and an `inlineToggle` card in `demo/index.html`, plus unit tests covering both features.
+
 ## 1.2.0 - 2026-12-05
 
 ### Improvements

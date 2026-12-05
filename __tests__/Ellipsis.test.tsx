@@ -331,4 +331,169 @@ describe('Ellipsis', () => {
       }
     }
   });
+
+  describe('mode="middle"', () => {
+    it('binary-searches middle truncation preserving prefix + ellipsis + suffix and respects middleRatio', () => {
+      const filename = 'quarterly-financial-report-q4-2026-audited-final-signed.pdf';
+      const onTruncateChange = jest.fn();
+
+      const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      let boxWidth = 240; // ~30 chars at 8px/char
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get: () => boxWidth
+      });
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) * 8;
+        }
+      });
+
+      try {
+        const { container, rerender } = render(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.55} onTruncateChange={onTruncateChange}>
+            {filename}
+          </Ellipsis>
+        );
+        const el = container.firstChild as HTMLElement;
+        const rendered = el.textContent || '';
+
+        expect(rendered).toContain('...');
+        expect(rendered.startsWith('quarterly-')).toBe(true);
+        expect(rendered.endsWith('-signed.pdf')).toBe(true);
+        expect(rendered.length).toBeLessThanOrEqual(30);
+        expect(onTruncateChange).toHaveBeenLastCalledWith(true);
+
+        // Verify clamped extreme middleRatio (0.95 -> clamped to 0.9: heavy prefix, tiny suffix)
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.95} onTruncateChange={onTruncateChange}>
+            {filename}
+          </Ellipsis>
+        );
+        const skewed = el.textContent || '';
+        const [prefixPart, suffixPart] = skewed.split('...');
+        expect(prefixPart.length).toBeGreaterThan(suffixPart.length * 4);
+
+        // Fits without truncation when container widens or text is short
+        boxWidth = 800;
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} onTruncateChange={onTruncateChange}>
+            {filename}
+          </Ellipsis>
+        );
+        expect(el.textContent).toBe(filename);
+        expect(onTruncateChange).toHaveBeenLastCalledWith(false);
+      } finally {
+        if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+        else delete (HTMLElement.prototype as any).scrollWidth;
+        if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+        else delete (HTMLElement.prototype as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
+  });
+
+  describe('inlineToggle', () => {
+    it('renders toggle button inside container, reserves toggle width during binary search, and toggles expand/collapse', () => {
+      const copy =
+        'Design systems work best when every primitive handles edge cases cleanly and predictably.';
+
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      // Simulate max capacity of 42 characters fitting in clientHeight = 40
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 40 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) > 42 ? 80 : 40;
+        }
+      });
+
+      try {
+        const { container } = render(
+          <Ellipsis expandable inlineToggle maxLines={2}>
+            {copy}
+          </Ellipsis>
+        );
+
+        const el = container.firstChild as HTMLElement;
+        const button = screen.getByRole('button', { name: 'Show more' });
+
+        // Inline toggle lives INSIDE the container element
+        expect(el.contains(button)).toBe(true);
+        expect(button.style.display).toBe('inline');
+        // Total rendered text including "... Show more" fits inside 42 chars budget
+        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
+        expect(el.textContent).toContain('... Show more');
+
+        // Expand shows full original text + "Show less" inline
+        fireEvent.click(button);
+        expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+        expect(el.textContent).toContain(copy);
+        expect(el.contains(screen.getByRole('button', { name: 'Show less' }))).toBe(true);
+
+        // Collapse returns to truncated inline state
+        fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+        expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
+      } finally {
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
+
+    it('combines mode="middle" with inlineToggle and custom ellipsisText', () => {
+      const url = 'https://cdn.example.com/releases/2026/12/artifacts/build-manifest-v1.3.0-final.json';
+      const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 320 }); // 40 chars @ 8px
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) * 8;
+        }
+      });
+
+      try {
+        const { container } = render(
+          <Ellipsis mode="middle" maxLines={1} ellipsisText="…" expandable inlineToggle expandText="More">
+            {url}
+          </Ellipsis>
+        );
+        const el = container.firstChild as HTMLElement;
+        const btn = screen.getByRole('button', { name: 'More' });
+        expect(el.contains(btn)).toBe(true);
+        expect(el.textContent).toContain('…');
+        expect(el.textContent).toContain('final.json');
+        expect((el.textContent || '').length).toBeLessThanOrEqual(40);
+      } finally {
+        if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+        else delete (HTMLElement.prototype as any).scrollWidth;
+        if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+        else delete (HTMLElement.prototype as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
+  });
 });

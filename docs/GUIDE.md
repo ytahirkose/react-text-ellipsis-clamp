@@ -1,6 +1,6 @@
 # react-text-ellipsis-clamp — Full Guide
 
-Complete reference for multiline CSS `line-clamp`, `ResizeObserver` overflow detection, controlled/uncontrolled expansion, tooltips, polymorphic elements, and TypeScript usage.
+Complete reference for multiline CSS `line-clamp`, responsive `mode="middle"` truncation, inline `"Show more"` toggles (`inlineToggle`), `ResizeObserver` overflow detection, controlled/uncontrolled expansion, tooltips, polymorphic elements, and TypeScript usage.
 
 - **[Live Interactive Playground →](https://ytahirkose.github.io/react-text-ellipsis-clamp/)**
 - **[NPM Package →](https://www.npmjs.com/package/react-text-ellipsis-clamp)**
@@ -31,6 +31,10 @@ Combined with `ResizeObserver`, the toggle is shown **only when text actually ov
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `maxLines` | `number` | `2` | Maximum lines before truncating (clamped to `>= 1`) |
+| `mode` | `'end' \| 'middle'` | `'end'` | Truncation strategy (`'end'` or binary-searched `'middle'`) |
+| `middleRatio` | `number` | `0.55` | Prefix vs suffix proportion when `mode="middle"` (clamped `0.1..0.9`) |
+| `ellipsisText` | `string` | `'...'` | Ellipsis delimiter used during binary-search truncation |
+| `inlineToggle` | `boolean` | `false` | Place toggle button inline inside the final clamped line |
 | `expandable` | `boolean` | `false` | Render expand/collapse toggle when overflowing |
 | `expanded` | `boolean` | `undefined` | Controlled expanded state |
 | `defaultExpanded` | `boolean` | `false` | Initial state for uncontrolled mode |
@@ -136,7 +140,29 @@ const props: EllipsisProps<'p'> = {
 <Ellipsis<'p'> {...props} />;
 ```
 
-### 5. SSR & Browser Compatibility
+### 5. Middle Truncation for Filenames, Wallet Hashes, & URLs (`mode="middle"`)
+
+Preserves both the leading prefix and trailing extension/hash using DOM binary search & `ResizeObserver`:
+
+```tsx
+import { Ellipsis } from 'react-text-ellipsis-clamp';
+
+<Ellipsis mode="middle" maxLines={1} middleRatio={0.55} tooltip>
+  quarterly-financial-report-q4-2026-audited-final-signed.pdf
+</Ellipsis>
+```
+
+### 6. Inline Same-Line Toggle (`inlineToggle`)
+
+When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText` / `collapseText`) is measured inside the text container on the same final line so binary search reserves space for `"truncated text... Show more"` without wrapping to a new line:
+
+```tsx
+<Ellipsis maxLines={2} expandable inlineToggle expandText="Show more" collapseText="Show less">
+  {longDescription}
+</Ellipsis>
+```
+
+### 7. SSR & Browser Compatibility
 
 - **SSR Safe:** Avoids `window` / `ResizeObserver` access during server rendering (`renderToString` works cleanly).
 - **Modern Browsers:** Uses standard CSS `line-clamp` + `-webkit-line-clamp` (Chrome, Firefox 68+, Safari, Edge).

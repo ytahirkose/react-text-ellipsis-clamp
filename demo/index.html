@@ -394,6 +394,18 @@
       line-height: 1.55;
       border: 1px solid var(--border);
     }
+
+    .mono-sample {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.86rem;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
   </style>
 </head>
 <body>
@@ -402,13 +414,13 @@
       <div class="brand">
         <div class="brand-row">
           <h1>react-text-ellipsis-clamp</h1>
-          <span class="pill accent">v1.2.0</span>
-          <span class="pill ok">~1.2 KB gzipped · 0 deps</span>
+          <span class="pill accent">v1.3.0</span>
+          <span class="pill ok">~2.4 KB gzipped · 0 deps</span>
           <span class="pill" id="runtime-badge">Initializing...</span>
         </div>
         <p class="subtitle">
-          Multiline CSS <code>line-clamp</code> with real <code>ResizeObserver</code> overflow detection,
-          sibling expand/collapse toggle (never clipped!), controlled state, and native tooltip support.
+          Multiline CSS <code>line-clamp</code>, responsive <code>mode="middle"</code> filename/wallet/URL truncation,
+          and binary-searched <code>inlineToggle</code> (<code>... Show more</code>) with <code>ResizeObserver</code> detection.
         </p>
       </div>
       <div class="actions">
@@ -428,6 +440,12 @@
       short: "Short copy fits on one line without clipping."
     };
 
+    const MIDDLE_PRESETS = {
+      filename: 'quarterly-financial-report-q4-2026-audited-consolidated-final-signed.pdf',
+      wallet: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F8A19D4cE902B',
+      url: 'https://assets.example.com/releases/2026/12/v1.3.0/artifacts/bundle-manifest-signed.json'
+    };
+
     const htmlEl = document.documentElement;
     const themeBtn = document.getElementById('theme-btn');
     themeBtn.addEventListener('click', () => {
@@ -441,6 +459,7 @@
 
     function buildSnippet(s) {
       const props = [`maxLines={${s.maxLines}}`, 'expandable'];
+      if (s.inlineToggle) props.push('inlineToggle');
       if (s.expandText !== 'Show more') props.push(`expandText=${JSON.stringify(s.expandText)}`);
       if (s.collapseText !== 'Show less') props.push(`collapseText=${JSON.stringify(s.collapseText)}`);
       if (s.alwaysShowToggle) props.push('alwaysShowToggle');
@@ -463,16 +482,25 @@
         const [collapseText, setCollapseText] = useState('Show less');
         const [alwaysShowToggle, setAlwaysShowToggle] = useState(false);
         const [tooltip, setTooltip] = useState(true);
+        const [inlineToggle, setInlineToggle] = useState(false);
         const [isTruncated, setIsTruncated] = useState(false);
         const [expanded, setExpanded] = useState(false);
         const [copied, setCopied] = useState(false);
+
+        const [midKey, setMidKey] = useState('filename');
+        const [midWidth, setMidWidth] = useState(310);
+        const [middleRatio, setMiddleRatio] = useState(0.55);
+        const [midTruncated, setMidTruncated] = useState(false);
+
+        const [inlineWidth, setInlineWidth] = useState(380);
+        const [inlineLines, setInlineLines] = useState(2);
 
         const handleTruncateChange = useCallback((val) => {
           setIsTruncated(val);
         }, []);
 
         const copyCode = () => {
-          const code = buildSnippet({ maxLines, width, expandText, collapseText, alwaysShowToggle, tooltip });
+          const code = buildSnippet({ maxLines, width, expandText, collapseText, alwaysShowToggle, tooltip, inlineToggle });
           navigator.clipboard?.writeText(code).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
@@ -567,6 +595,14 @@
               h('label', { className: 'check-label' },
                 h('input', {
                   type: 'checkbox',
+                  checked: inlineToggle,
+                  onChange: (e) => setInlineToggle(e.target.checked)
+                }),
+                'inlineToggle ("... Show more" same line)'
+              ),
+              h('label', { className: 'check-label' },
+                h('input', {
+                  type: 'checkbox',
                   checked: expanded,
                   onChange: (e) => setExpanded(e.target.checked)
                 }),
@@ -592,6 +628,7 @@
                   h(Ellipsis, {
                     maxLines,
                     expandable: true,
+                    inlineToggle,
                     expanded,
                     onExpandChange: setExpanded,
                     onTruncateChange: handleTruncateChange,
@@ -607,6 +644,116 @@
                 tooltip && isTruncated && !expanded
                   ? 'Tip: Hover over the clamped paragraph above to inspect the native browser title tooltip.'
                   : 'Resize the container width slider or switch to "Short" — ResizeObserver automatically hides the toggle when text fits.'
+              )
+            ),
+
+            // 1) mode="middle" Filename / Wallet / URL Truncator
+            h('section', { className: 'card' },
+              h('div', { className: 'card-title' },
+                h('span', null, '1. mode="middle" — Filename / Wallet / URL Truncator'),
+                h('span', { className: `pill ${midTruncated ? 'accent' : 'ok'}` },
+                  midTruncated ? `middleRatio: ${middleRatio.toFixed(2)}` : 'Fits without ellipsis'
+                )
+              ),
+              h('div', { className: 'preset-row', style: { marginBottom: '14px' } },
+                Object.entries({ filename: 'Filename (.pdf)', wallet: 'Wallet Hash', url: 'Long URL' }).map(([key, label]) =>
+                  h('button', {
+                    key,
+                    type: 'button',
+                    className: `chip ${midKey === key ? 'active' : ''}`,
+                    onClick: () => setMidKey(key)
+                  }, label)
+                )
+              ),
+              h('div', { className: 'slider-row' },
+                h('div', null,
+                  h('div', { className: 'control-label' },
+                    h('span', null, 'Container width'),
+                    h('span', { className: 'control-value' }, `${midWidth}px`)
+                  ),
+                  h('input', {
+                    type: 'range',
+                    min: 180,
+                    max: 580,
+                    step: 10,
+                    value: midWidth,
+                    onChange: (e) => setMidWidth(Number(e.target.value))
+                  })
+                ),
+                h('div', null,
+                  h('div', { className: 'control-label' },
+                    h('span', null, 'middleRatio'),
+                    h('span', { className: 'control-value' }, middleRatio.toFixed(2))
+                  ),
+                  h('input', {
+                    type: 'range',
+                    min: 0.1,
+                    max: 0.9,
+                    step: 0.05,
+                    value: middleRatio,
+                    onChange: (e) => setMiddleRatio(Number(e.target.value))
+                  })
+                )
+              ),
+              h('div', { className: 'preview-shell' },
+                h('div', { className: 'resizable-box mono-sample', style: { width: `${midWidth}px` } },
+                  h(Ellipsis, {
+                    mode: 'middle',
+                    maxLines: 1,
+                    middleRatio,
+                    tooltip: true,
+                    onTruncateChange: setMidTruncated
+                  }, MIDDLE_PRESETS[midKey])
+                )
+              )
+            ),
+
+            // 2) inlineToggle ("... Show more") Inline Card
+            h('section', { className: 'card' },
+              h('div', { className: 'card-title' },
+                h('span', null, '2. inlineToggle — Same-Line "... Show more" Card'),
+                h('span', { className: 'pill ok' }, `maxLines={${inlineLines}} · inlineToggle`)
+              ),
+              h('div', { className: 'slider-row' },
+                h('div', null,
+                  h('div', { className: 'control-label' },
+                    h('span', null, 'Card width'),
+                    h('span', { className: 'control-value' }, `${inlineWidth}px`)
+                  ),
+                  h('input', {
+                    type: 'range',
+                    min: 220,
+                    max: 620,
+                    step: 10,
+                    value: inlineWidth,
+                    onChange: (e) => setInlineWidth(Number(e.target.value))
+                  })
+                ),
+                h('div', null,
+                  h('div', { className: 'control-label' },
+                    h('span', null, 'maxLines'),
+                    h('span', { className: 'control-value' }, String(inlineLines))
+                  ),
+                  h('input', {
+                    type: 'range',
+                    min: 1,
+                    max: 4,
+                    step: 1,
+                    value: inlineLines,
+                    onChange: (e) => setInlineLines(Number(e.target.value))
+                  })
+                )
+              ),
+              h('div', { className: 'preview-shell' },
+                h('div', { className: 'resizable-box', style: { width: `${inlineWidth}px` } },
+                  h(Ellipsis, {
+                    maxLines: inlineLines,
+                    expandable: true,
+                    inlineToggle: true,
+                    tooltip: true,
+                    toggleStyle: { color: 'var(--accent)', fontWeight: 600 }
+                  }, PRESETS.long)
+                )
               )
             ),
 
@@ -651,7 +798,7 @@
                 h('button', { type: 'button', className: 'btn', onClick: copyCode }, copied ? 'Copied!' : 'Copy snippet')
               ),
               h('pre', { className: 'code' },
-                buildSnippet({ maxLines, width, expandText, collapseText, alwaysShowToggle, tooltip })
+                buildSnippet({ maxLines, width, expandText, collapseText, alwaysShowToggle, tooltip, inlineToggle })
               )
             )
           )
@@ -706,6 +853,7 @@
             <div class="checks">
               <label class="check-label"><input id="fb-always" type="checkbox" /> alwaysShowToggle</label>
               <label class="check-label"><input id="fb-tooltip" type="checkbox" checked /> tooltip</label>
+              <label class="check-label"><input id="fb-inline" type="checkbox" /> inlineToggle ("... Show more")</label>
               <label class="check-label"><input id="fb-expanded" type="checkbox" /> expanded</label>
             </div>
           </aside>
@@ -720,6 +868,25 @@
                   <div id="fb-clamp"></div>
                   <button type="button" class="custom-toggle-btn" id="fb-toggle">Show more</button>
                 </div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-title">
+                <span>1. mode="middle" — Filename / Wallet / URL Truncator</span>
+                <span class="pill accent" id="fb-mid-ratio-pill">middleRatio: 0.55</span>
+              </div>
+              <div class="slider-row">
+                <div>
+                  <div class="control-label"><span>Container width</span><span class="control-value" id="fb-mid-w-val">310px</span></div>
+                  <input id="fb-mid-w" type="range" min="180" max="580" step="10" value="310" />
+                </div>
+                <div>
+                  <div class="control-label"><span>middleRatio</span><span class="control-value" id="fb-mid-r-val">0.55</span></div>
+                  <input id="fb-mid-r" type="range" min="0.1" max="0.9" step="0.05" value="0.55" />
+                </div>
+              </div>
+              <div class="preview-shell">
+                <div class="resizable-box mono-sample" id="fb-mid-box" style="width:310px;"></div>
               </div>
             </section>
             <section class="card">
@@ -787,7 +954,34 @@
       document.getElementById('fb-collapse').addEventListener('input', (e) => { state.collapseText = e.target.value; render(); });
       document.getElementById('fb-always').addEventListener('change', (e) => { state.alwaysShowToggle = e.target.checked; render(); });
       document.getElementById('fb-tooltip').addEventListener('change', (e) => { state.tooltip = e.target.checked; render(); });
+      document.getElementById('fb-inline').addEventListener('change', (e) => { state.inlineToggle = e.target.checked; render(); });
       document.getElementById('fb-expanded').addEventListener('change', (e) => { state.expanded = e.target.checked; render(); });
+
+      const midBox = document.getElementById('fb-mid-box');
+      const midState = { width: 310, ratio: 0.55, text: MIDDLE_PRESETS.filename };
+      function renderMiddle() {
+        midBox.style.width = `${midState.width}px`;
+        const maxChars = Math.max(8, Math.floor((midState.width - 36) / 8.2));
+        if (maxChars >= midState.text.length) {
+          midBox.textContent = midState.text;
+        } else {
+          const p = Math.round(maxChars * midState.ratio);
+          const s = maxChars - p;
+          midBox.textContent = `${midState.text.slice(0, p)}...${midState.text.slice(midState.text.length - s)}`;
+        }
+        document.getElementById('fb-mid-ratio-pill').textContent = `middleRatio: ${midState.ratio.toFixed(2)}`;
+      }
+      document.getElementById('fb-mid-w').addEventListener('input', (e) => {
+        midState.width = Number(e.target.value);
+        document.getElementById('fb-mid-w-val').textContent = `${midState.width}px`;
+        renderMiddle();
+      });
+      document.getElementById('fb-mid-r').addEventListener('input', (e) => {
+        midState.ratio = Number(e.target.value);
+        document.getElementById('fb-mid-r-val').textContent = midState.ratio.toFixed(2);
+        renderMiddle();
+      });
+      renderMiddle();
       toggleBtn.addEventListener('click', () => { state.expanded = !state.expanded; render(); });
       rootEl.querySelectorAll('[data-preset]').forEach((btn) => {
         btn.addEventListener('click', () => {
