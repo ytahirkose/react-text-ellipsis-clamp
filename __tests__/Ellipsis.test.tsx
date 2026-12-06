@@ -401,6 +401,118 @@ describe('Ellipsis', () => {
         else delete (HTMLElement.prototype as any).clientHeight;
       }
     });
+
+    it('clamps out-of-bounds middleRatio (0 -> 0.1, 1.5 -> 0.9, NaN -> 0.55) and leaves short strings untouched', () => {
+      const longToken = '0123456789abcdefghij0123456789ABCDEFGHIJ0123456789klmnopqrst';
+      const unicodeFile = 'şğüöçı-çalışma-raporu-bölüm-bir-iki-üç-dört-2026-özet.pdf';
+      const onTruncateChange = jest.fn();
+
+      const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 240 }); // 30 chars @ 8px
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) * 8;
+        }
+      });
+
+      try {
+        const { container, rerender } = render(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0} onTruncateChange={onTruncateChange}>
+            {longToken}
+          </Ellipsis>
+        );
+        const el = container.firstChild as HTMLElement;
+        const atZero = el.textContent || '';
+
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.1} onTruncateChange={onTruncateChange}>
+            {longToken}
+          </Ellipsis>
+        );
+        const atMin = el.textContent || '';
+        expect(atZero).toBe(atMin);
+        const [minPrefix, minSuffix] = atZero.split('...');
+        expect(minPrefix.length).toBeGreaterThanOrEqual(2);
+        expect(minSuffix.length).toBeGreaterThan(minPrefix.length * 4);
+        expect(onTruncateChange).toHaveBeenLastCalledWith(true);
+
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={1.5} onTruncateChange={onTruncateChange}>
+            {longToken}
+          </Ellipsis>
+        );
+        const atOverOne = el.textContent || '';
+
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.9} onTruncateChange={onTruncateChange}>
+            {longToken}
+          </Ellipsis>
+        );
+        const atMax = el.textContent || '';
+        expect(atOverOne).toBe(atMax);
+        const [maxPrefix, maxSuffix] = atOverOne.split('...');
+        expect(maxSuffix.length).toBeGreaterThanOrEqual(2);
+        expect(maxPrefix.length).toBeGreaterThan(maxSuffix.length * 4);
+
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={Number.NaN} onTruncateChange={onTruncateChange}>
+            {longToken}
+          </Ellipsis>
+        );
+        const atNaN = el.textContent || '';
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.55} onTruncateChange={onTruncateChange}>
+            {longToken}
+          </Ellipsis>
+        );
+        expect(atNaN).toBe(el.textContent);
+
+        // Long Unicode string truncates cleanly within width budget
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.55} onTruncateChange={onTruncateChange}>
+            {unicodeFile}
+          </Ellipsis>
+        );
+        expect(el.textContent).toContain('...');
+        expect(el.textContent?.startsWith('şğüöçı')).toBe(true);
+        expect(el.textContent?.endsWith('özet.pdf')).toBe(true);
+        expect((el.textContent || '').length).toBeLessThanOrEqual(30);
+        expect(onTruncateChange).toHaveBeenLastCalledWith(true);
+
+        // Short strings (ASCII & Unicode) are a no-op even with extreme middleRatio
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0} onTruncateChange={onTruncateChange}>
+            short.pdf
+          </Ellipsis>
+        );
+        expect(el.textContent).toBe('short.pdf');
+        expect(onTruncateChange).toHaveBeenLastCalledWith(false);
+
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={1.5} onTruncateChange={onTruncateChange}>
+            çğşıöü-özet.pdf
+          </Ellipsis>
+        );
+        expect(el.textContent).toBe('çğşıöü-özet.pdf');
+        expect(onTruncateChange).toHaveBeenLastCalledWith(false);
+      } finally {
+        if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+        else delete (HTMLElement.prototype as any).scrollWidth;
+        if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+        else delete (HTMLElement.prototype as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
   });
 
   describe('inlineToggle', () => {
@@ -489,6 +601,107 @@ describe('Ellipsis', () => {
         else delete (HTMLElement.prototype as any).scrollWidth;
         if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
         else delete (HTMLElement.prototype as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
+
+    it('supports controlled expanded prop with inlineToggle without mutating internal state unexpectedly', () => {
+      const copy =
+        'Controlled inline toggle content should notify parent without mutating internal state.';
+      const onExpandChange = jest.fn();
+
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 40 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) > 42 ? 80 : 40;
+        }
+      });
+
+      try {
+        const { container, rerender } = render(
+          <Ellipsis
+            expandable
+            inlineToggle
+            maxLines={2}
+            expanded={false}
+            onExpandChange={onExpandChange}
+            tooltip
+          >
+            {copy}
+          </Ellipsis>
+        );
+
+        const el = container.firstChild as HTMLElement;
+        const showMoreBtn = screen.getByRole('button', { name: 'Show more' });
+        expect(el.contains(showMoreBtn)).toBe(true);
+        expect(showMoreBtn).toHaveAttribute('aria-expanded', 'false');
+        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
+        expect(el.textContent).toContain('... Show more');
+        expect(el.getAttribute('title')).toBe(copy);
+
+        // Clicking inline toggle while controlled at false fires onExpandChange(true) without flipping internal state
+        fireEvent.click(showMoreBtn);
+        fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+        expect(onExpandChange).toHaveBeenCalledTimes(2);
+        expect(onExpandChange).toHaveBeenNthCalledWith(1, true);
+        expect(onExpandChange).toHaveBeenNthCalledWith(2, true);
+        expect(screen.queryByRole('button', { name: 'Show less' })).not.toBeInTheDocument();
+        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
+        expect(el.textContent).not.toContain(copy);
+
+        // Parent updates controlled prop to true -> expands inline cleanly
+        rerender(
+          <Ellipsis
+            expandable
+            inlineToggle
+            maxLines={2}
+            expanded={true}
+            onExpandChange={onExpandChange}
+            tooltip
+          >
+            {copy}
+          </Ellipsis>
+        );
+
+        const showLessBtn = screen.getByRole('button', { name: 'Show less' });
+        expect(el.contains(showLessBtn)).toBe(true);
+        expect(showLessBtn).toHaveAttribute('aria-expanded', 'true');
+        expect(el.textContent).toContain(copy);
+        expect(el.getAttribute('title')).toBeNull();
+
+        // Clicking inline toggle while controlled at true fires onExpandChange(false) without collapsing internally
+        fireEvent.click(showLessBtn);
+        fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+        expect(onExpandChange).toHaveBeenCalledTimes(4);
+        expect(onExpandChange).toHaveBeenNthCalledWith(3, false);
+        expect(onExpandChange).toHaveBeenNthCalledWith(4, false);
+        expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+        expect(el.textContent).toContain(copy);
+
+        // Parent updates controlled prop back to false -> re-truncates inline
+        rerender(
+          <Ellipsis
+            expandable
+            inlineToggle
+            maxLines={2}
+            expanded={false}
+            onExpandChange={onExpandChange}
+            tooltip
+          >
+            {copy}
+          </Ellipsis>
+        );
+        expect(screen.getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
+        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
+        expect(el.textContent).toContain('... Show more');
+      } finally {
         if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
         else delete (HTMLElement.prototype as any).scrollHeight;
         if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
