@@ -709,4 +709,298 @@ describe('Ellipsis', () => {
       }
     });
   });
+
+  describe('v1.4 grapheme safety, mode="start", wordBoundary, and cross-document support', () => {
+    function hasLoneSurrogate(str: string): boolean {
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+          if (next < 0xdc00 || next > 0xdfff) return true;
+          i++;
+        } else if (code >= 0xdc00 && code <= 0xdfff) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    it('truncates emoji, ZWJ sequences, and flag clusters without splitting graphemes or creating lone surrogates', () => {
+      const emojiText = '🚀Launch-🇹🇷Turkey-👨‍👩‍👧‍👦Family-🚀Rocket-🇹🇷Flag-👨‍👩‍👧‍👦Team';
+
+      const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      const graphemeCount = (s: string) => {
+        const Seg = (Intl as any).Segmenter;
+        if (typeof Seg === 'function') {
+          return Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(s)).length;
+        }
+        return Array.from(s).length;
+      };
+
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 200 }); // 25 graphemes @ 8px
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return graphemeCount(this.textContent || '') * 8;
+        }
+      });
+
+      try {
+        const { container, rerender } = render(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.5}>
+            {emojiText}
+          </Ellipsis>
+        );
+        const el = container.firstChild as HTMLElement;
+        const middleOut = el.textContent || '';
+
+        expect(middleOut).toContain('...');
+        expect(hasLoneSurrogate(middleOut)).toBe(false);
+        expect(middleOut).not.toContain('\uFFFD');
+        // Complete flag and ZWJ family cluster preserved intact where present
+        expect(middleOut.startsWith('🚀Launch-🇹🇷')).toBe(true);
+        expect(middleOut.endsWith('👨‍👩‍👧‍👦Team')).toBe(true);
+
+        rerender(
+          <Ellipsis mode="start" maxLines={1}>
+            {emojiText}
+          </Ellipsis>
+        );
+        const startOut = el.textContent || '';
+        expect(startOut.startsWith('...')).toBe(true);
+        expect(hasLoneSurrogate(startOut)).toBe(false);
+        expect(startOut).toContain('👨‍👩‍👧‍👦Team');
+
+        rerender(
+          <Ellipsis mode="end" maxLines={1} expandable inlineToggle>
+            {emojiText}
+          </Ellipsis>
+        );
+        const endOut = el.textContent || '';
+        expect(hasLoneSurrogate(endOut)).toBe(false);
+        expect(endOut.startsWith('🚀')).toBe(true);
+      } finally {
+        if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+        else delete (HTMLElement.prototype as any).scrollWidth;
+        if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+        else delete (HTMLElement.prototype as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
+
+    it('supports mode="start" preserving trailing text with ellipsis prefix', () => {
+      const filePath = '/Users/workspace/monorepo/packages/ui-kit/src/components/EllipsisButton.tsx';
+      const onTruncateChange = jest.fn();
+
+      const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      let boxWidth = 240; // 30 chars @ 8px
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get: () => boxWidth
+      });
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) * 8;
+        }
+      });
+
+      try {
+        const { container, rerender } = render(
+          <Ellipsis mode="start" maxLines={1} onTruncateChange={onTruncateChange}>
+            {filePath}
+          </Ellipsis>
+        );
+        const el = container.firstChild as HTMLElement;
+        const rendered = el.textContent || '';
+
+        expect(rendered.startsWith('...')).toBe(true);
+        expect(rendered.endsWith('/EllipsisButton.tsx')).toBe(true);
+        expect(rendered.length).toBeLessThanOrEqual(30);
+        expect(onTruncateChange).toHaveBeenLastCalledWith(true);
+
+        boxWidth = 800;
+        rerender(
+          <Ellipsis mode="start" maxLines={1} ellipsisText="…" onTruncateChange={onTruncateChange}>
+            {filePath}
+          </Ellipsis>
+        );
+        expect(el.textContent).toBe(filePath);
+        expect(onTruncateChange).toHaveBeenLastCalledWith(false);
+      } finally {
+        if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+        else delete (HTMLElement.prototype as any).scrollWidth;
+        if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+        else delete (HTMLElement.prototype as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
+
+    it('snaps to wordBoundary across end, start, and middle modes and falls back for unbroken words', () => {
+      const sentence = 'Alpha beta gamma delta epsilon zeta eta theta';
+      const unbroken = 'Supercalifragilisticexpialidociousantidisestablishmentarianism';
+
+      const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 20 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 20 });
+      // 20 chars max @ 8px = 160px
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 160 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) * 8;
+        }
+      });
+
+      try {
+        // mode="end" + wordBoundary: without wordBoundary, 17 chars + "..." = "Alpha beta gamma ...";
+        // if budget is 15 chars -> "Alpha beta gam..." vs wordBoundary "Alpha beta..."
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 144 }); // 18 chars
+        const { container, rerender } = render(
+          <Ellipsis mode="end" maxLines={1} wordBoundary={true}>
+            {sentence}
+          </Ellipsis>
+        );
+        const el = container.firstChild as HTMLElement;
+        // "Alpha beta gamma" is 16 + "..." = 19 > 18, so without wordBoundary it would be "Alpha beta gamm...",
+        // with wordBoundary it snaps cleanly to "Alpha beta..."
+        expect(el.textContent).toBe('Alpha beta...');
+
+        // mode="start" + wordBoundary
+        rerender(
+          <Ellipsis mode="start" maxLines={1} wordBoundary={true}>
+            {sentence}
+          </Ellipsis>
+        );
+        // "...eta theta" (12 chars) or "...zeta eta theta" (17 chars <= 18) -> clean whole words!
+        expect(el.textContent).toBe('...zeta eta theta');
+
+        // mode="middle" + wordBoundary
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 192 }); // 24 chars
+        rerender(
+          <Ellipsis mode="middle" maxLines={1} middleRatio={0.5} wordBoundary={true}>
+            {sentence}
+          </Ellipsis>
+        );
+        const midWordOut = el.textContent || '';
+        const [prefix, suffix] = midWordOut.split('...');
+        expect(sentence.startsWith(prefix)).toBe(true);
+        expect(sentence.endsWith(suffix)).toBe(true);
+        // Verify prefix ends at a complete word and suffix starts at a complete word
+        expect(sentence[prefix.length]).toBe(' ');
+        expect(sentence[sentence.length - suffix.length - 1]).toBe(' ');
+
+        // Single unbroken word falls back to grapheme cut instead of collapsing to "..."
+        rerender(
+          <Ellipsis mode="end" maxLines={1} wordBoundary={true}>
+            {unbroken}
+          </Ellipsis>
+        );
+        expect(el.textContent).toBe(`${unbroken.slice(0, 21)}...`);
+        expect((el.textContent || '').length).toBeGreaterThan(3);
+
+        rerender(
+          <Ellipsis mode="start" maxLines={1} wordBoundary={true}>
+            {unbroken}
+          </Ellipsis>
+        );
+        expect(el.textContent).toBe(`...${unbroken.slice(-21)}`);
+      } finally {
+        if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+        else delete (HTMLElement.prototype as any).scrollWidth;
+        if (origClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+        else delete (HTMLElement.prototype as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+        else delete (HTMLElement.prototype as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+        else delete (HTMLElement.prototype as any).clientHeight;
+      }
+    });
+
+    it('uses ownerDocument.defaultView for getComputedStyle and fallback resize listener', () => {
+      const origRO = (globalThis as any).ResizeObserver;
+      (globalThis as any).ResizeObserver = undefined;
+
+      const iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      const iframeDoc = iframe.contentDocument!;
+      const iframeWin = iframe.contentWindow! as unknown as Window & typeof globalThis;
+      const iframeContainer = iframeDoc.createElement('div');
+      iframeDoc.body.appendChild(iframeContainer);
+
+      const iframeProto = iframeWin.HTMLElement.prototype;
+      const origScrollWidth = Object.getOwnPropertyDescriptor(iframeProto, 'scrollWidth');
+      const origClientWidth = Object.getOwnPropertyDescriptor(iframeProto, 'clientWidth');
+      const origScrollHeight = Object.getOwnPropertyDescriptor(iframeProto, 'scrollHeight');
+      const origClientHeight = Object.getOwnPropertyDescriptor(iframeProto, 'clientHeight');
+
+      Object.defineProperty(iframeProto, 'clientHeight', { configurable: true, value: 20 });
+      Object.defineProperty(iframeProto, 'scrollHeight', { configurable: true, value: 20 });
+      Object.defineProperty(iframeProto, 'clientWidth', { configurable: true, value: 160 });
+      Object.defineProperty(iframeProto, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return (this.textContent?.length ?? 0) * 8;
+        }
+      });
+
+      const getComputedSpy = jest.spyOn(iframeWin, 'getComputedStyle');
+      const addListenerSpy = jest.spyOn(iframeWin, 'addEventListener');
+      const removeListenerSpy = jest.spyOn(iframeWin, 'removeEventListener');
+      const windowListenerSpy = jest.spyOn(window, 'addEventListener');
+
+      try {
+        const { unmount } = render(
+          <Ellipsis mode="middle" maxLines={1}>
+            cross-document-iframe-filename-example-2026.pdf
+          </Ellipsis>,
+          { container: iframeContainer }
+        );
+
+        expect(getComputedSpy).toHaveBeenCalled();
+        expect(addListenerSpy).toHaveBeenCalledWith('resize', expect.any(Function));
+        expect(windowListenerSpy).not.toHaveBeenCalledWith('resize', expect.any(Function));
+
+        unmount();
+        expect(removeListenerSpy).toHaveBeenCalledWith('resize', expect.any(Function));
+      } finally {
+        getComputedSpy.mockRestore();
+        addListenerSpy.mockRestore();
+        removeListenerSpy.mockRestore();
+        windowListenerSpy.mockRestore();
+        (globalThis as any).ResizeObserver = origRO;
+        if (origScrollWidth) Object.defineProperty(iframeProto, 'scrollWidth', origScrollWidth);
+        else delete (iframeProto as any).scrollWidth;
+        if (origClientWidth) Object.defineProperty(iframeProto, 'clientWidth', origClientWidth);
+        else delete (iframeProto as any).clientWidth;
+        if (origScrollHeight) Object.defineProperty(iframeProto, 'scrollHeight', origScrollHeight);
+        else delete (iframeProto as any).scrollHeight;
+        if (origClientHeight) Object.defineProperty(iframeProto, 'clientHeight', origClientHeight);
+        else delete (iframeProto as any).clientHeight;
+        iframe.remove();
+      }
+    });
+  });
 });

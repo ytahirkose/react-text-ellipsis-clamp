@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect, useRef, useCallback, forwardRef } 
 
 type IntrinsicEl = keyof React.JSX.IntrinsicElements;
 
-export type EllipsisMode = 'end' | 'middle';
+export type EllipsisMode = 'end' | 'middle' | 'start';
 
 export type EllipsisToggleRenderProps = {
   expanded: boolean;
@@ -13,12 +13,14 @@ export type EllipsisToggleRenderProps = {
 export type EllipsisProps<T extends IntrinsicEl = 'div'> = {
   /** Number of lines to display before truncating (default: 2) */
   maxLines?: number;
-  /** Truncation strategy: CSS end-clamp or binary-searched middle truncation (default: "end") */
+  /** Truncation strategy: end-clamp, binary-searched middle truncation, or start truncation (default: "end") */
   mode?: EllipsisMode;
   /** Ratio of preserved prefix vs suffix when mode="middle" (default: 0.55, clamped 0.1..0.9) */
   middleRatio?: number;
   /** Custom ellipsis string inserted during JS binary-search truncation (default: "...") */
   ellipsisText?: string;
+  /** Snap JS truncation cut boundaries to whitespace when available (default: false) */
+  wordBoundary?: boolean;
   /** Place expand/collapse toggle inline on the final clamped line instead of below the block (default: false) */
   inlineToggle?: boolean;
   /** Whether to show an expand/collapse toggle button */
@@ -76,33 +78,124 @@ function clampMiddleRatio(ratio: number): number {
   return Math.min(0.9, Math.max(0.1, ratio));
 }
 
-function formatMiddleText(
-  text: string,
-  totalChars: number,
-  ratio: number,
-  ellipsisText: string
-): string {
-  if (totalChars >= text.length) {
-    return text;
+type GraphemeSegmenterCtor = new (
+  locales?: string | string[],
+  options?: { granularity?: 'grapheme' | 'word' | 'sentence' }
+) => {
+  segment(input: string): Iterable<{ segment: string }>;
+};
+
+function splitGraphemes(text: string): string[] {
+  const SegmenterCtor = (Intl as { Segmenter?: GraphemeSegmenterCtor }).Segmenter;
+  if (typeof SegmenterCtor === 'function') {
+    const segmenter = new SegmenterCtor(undefined, { granularity: 'grapheme' });
+    const units: string[] = [];
+    for (const part of segmenter.segment(text)) {
+      units.push(part.segment);
+    }
+    return units;
   }
-  if (totalChars <= 0) {
+  return Array.from(text);
+}
+
+function isWhitespaceGrapheme(unit: string): boolean {
+  return /^\s+$/.test(unit);
+}
+
+function snapEndToWordBoundary(graphemes: string[], end: number): number {
+  if (end >= graphemes.length || end <= 0) {
+    return end;
+  }
+  if (isWhitespaceGrapheme(graphemes[end])) {
+    return end;
+  }
+  for (let i = end - 1; i > 0; i--) {
+    if (isWhitespaceGrapheme(graphemes[i])) {
+      const candidate = graphemes.slice(0, i).join('').trimEnd();
+      if (candidate.length > 0) {
+        return i;
+      }
+    }
+  }
+  return end;
+}
+
+function snapStartToWordBoundary(graphemes: string[], start: number): number {
+  if (start <= 0 || start >= graphemes.length) {
+    return start;
+  }
+  if (isWhitespaceGrapheme(graphemes[start - 1]) || isWhitespaceGrapheme(graphemes[start])) {
+    return start;
+  }
+  for (let i = start; i < graphemes.length - 1; i++) {
+    if (isWhitespaceGrapheme(graphemes[i])) {
+      const candidate = graphemes.slice(i + 1).join('').trimStart();
+      if (candidate.length > 0) {
+        return i + 1;
+      }
+    }
+  }
+  return start;
+}
+
+function formatMiddleText(
+  graphemes: string[],
+  originalText: string,
+  totalUnits: number,
+  ratio: number,
+  ellipsisText: string,
+  wordBoundary: boolean
+): string {
+  if (totalUnits >= graphemes.length) {
+    return originalText;
+  }
+  if (totalUnits <= 0) {
     return ellipsisText;
   }
-  const prefixLen = Math.round(totalChars * ratio);
-  const suffixLen = totalChars - prefixLen;
-  const prefix = prefixLen > 0 ? text.slice(0, prefixLen).trimEnd() : '';
-  const suffix = suffixLen > 0 ? text.slice(text.length - suffixLen).trimStart() : '';
+  const prefixLen = Math.round(totalUnits * ratio);
+  const suffixLen = totalUnits - prefixLen;
+  const prefixEnd = wordBoundary && prefixLen > 0 ? snapEndToWordBoundary(graphemes, prefixLen) : prefixLen;
+  const rawSuffixStart = graphemes.length - suffixLen;
+  const suffixStart =
+    wordBoundary && suffixLen > 0 ? snapStartToWordBoundary(graphemes, rawSuffixStart) : rawSuffixStart;
+  const prefix = prefixLen > 0 ? graphemes.slice(0, prefixEnd).join('').trimEnd() : '';
+  const suffix = suffixLen > 0 ? graphemes.slice(suffixStart).join('').trimStart() : '';
   return `${prefix}${ellipsisText}${suffix}`;
 }
 
-function formatEndText(text: string, totalChars: number, ellipsisText: string): string {
-  if (totalChars >= text.length) {
-    return text;
+function formatEndText(
+  graphemes: string[],
+  originalText: string,
+  totalUnits: number,
+  ellipsisText: string,
+  wordBoundary: boolean
+): string {
+  if (totalUnits >= graphemes.length) {
+    return originalText;
   }
-  if (totalChars <= 0) {
+  if (totalUnits <= 0) {
     return ellipsisText;
   }
-  return `${text.slice(0, totalChars).trimEnd()}${ellipsisText}`;
+  const end = wordBoundary ? snapEndToWordBoundary(graphemes, totalUnits) : totalUnits;
+  return `${graphemes.slice(0, end).join('').trimEnd()}${ellipsisText}`;
+}
+
+function formatStartText(
+  graphemes: string[],
+  originalText: string,
+  totalUnits: number,
+  ellipsisText: string,
+  wordBoundary: boolean
+): string {
+  if (totalUnits >= graphemes.length) {
+    return originalText;
+  }
+  if (totalUnits <= 0) {
+    return ellipsisText;
+  }
+  const rawStart = graphemes.length - totalUnits;
+  const start = wordBoundary ? snapStartToWordBoundary(graphemes, rawStart) : rawStart;
+  return `${ellipsisText}${graphemes.slice(start).join('').trimStart()}`;
 }
 
 const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
@@ -112,6 +205,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       mode = 'end',
       middleRatio = 0.55,
       ellipsisText = '...',
+      wordBoundary = false,
       inlineToggle = false,
       expandable = false,
       expanded: controlledExpanded,
@@ -147,13 +241,18 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     const isExpanded = isControlled ? controlledExpanded : uncontrolledExpanded;
     const normalizedMaxLines = Number.isFinite(maxLines) ? Math.max(1, Math.floor(maxLines)) : 2;
     const clampedRatio = clampMiddleRatio(middleRatio);
-    const usesMeasuredTruncation = mode === 'middle' || inlineToggle;
+    const usesMeasuredTruncation =
+      mode === 'middle' ||
+      mode === 'start' ||
+      (inlineToggle && expandable) ||
+      (wordBoundary && mode === 'end');
 
     const hasContent = useMemo(
       () => React.Children.toArray(children).some((child) => child !== ''),
       [children]
     );
     const plainText = useMemo(() => extractTextContent(children), [children]);
+    const graphemes = useMemo(() => splitGraphemes(plainText), [plainText]);
     const expandLabelText = useMemo(
       () => extractTextContent(expandText) || 'Show more',
       [expandText]
@@ -240,9 +339,10 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           return;
         }
 
+        const ownerWin = doc.defaultView ?? (typeof window !== 'undefined' ? window : null);
         const computed =
-          typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
-            ? window.getComputedStyle(el)
+          ownerWin && typeof ownerWin.getComputedStyle === 'function'
+            ? ownerWin.getComputedStyle(el)
             : el.style;
 
         const padX =
@@ -376,16 +476,29 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           }
 
           let lo = 0;
-          let hi = plainText.length;
+          let hi = graphemes.length;
           let best = 0;
+
+          const formatCandidate = (count: number): string => {
+            if (mode === 'middle') {
+              return formatMiddleText(
+                graphemes,
+                plainText,
+                count,
+                clampedRatio,
+                ellipsisText,
+                wordBoundary
+              );
+            }
+            if (mode === 'start') {
+              return formatStartText(graphemes, plainText, count, ellipsisText, wordBoundary);
+            }
+            return formatEndText(graphemes, plainText, count, ellipsisText, wordBoundary);
+          };
 
           while (lo <= hi) {
             const mid = (lo + hi) >> 1;
-            const candidate =
-              mode === 'middle'
-                ? formatMiddleText(plainText, mid, clampedRatio, ellipsisText)
-                : formatEndText(plainText, mid, ellipsisText);
-            textNode.data = candidate;
+            textNode.data = formatCandidate(mid);
             if (!doesOverflow()) {
               best = mid;
               lo = mid + 1;
@@ -394,12 +507,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
             }
           }
 
-          const finalString =
-            best >= plainText.length
-              ? plainText
-              : mode === 'middle'
-                ? formatMiddleText(plainText, best, clampedRatio, ellipsisText)
-                : formatEndText(plainText, best, ellipsisText);
+          const finalString = best >= graphemes.length ? plainText : formatCandidate(best);
 
           setHasMeasuredSize(true);
           setTruncatedText(finalString);
@@ -417,9 +525,11 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         return () => observer.disconnect();
       }
 
-      if (typeof window !== 'undefined') {
-        window.addEventListener('resize', measure);
-        return () => window.removeEventListener('resize', measure);
+      const fallbackWindow =
+        el.ownerDocument?.defaultView ?? (typeof window !== 'undefined' ? window : null);
+      if (fallbackWindow) {
+        fallbackWindow.addEventListener('resize', measure);
+        return () => fallbackWindow.removeEventListener('resize', measure);
       }
     }, [
       shouldMeasure,
@@ -429,10 +539,12 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       mode,
       clampedRatio,
       ellipsisText,
+      wordBoundary,
       inlineToggle,
       expandable,
       alwaysShowToggle,
       plainText,
+      graphemes,
       expandLabelText,
       toggleClassName,
       toggleStyle,

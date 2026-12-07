@@ -12,7 +12,7 @@ Lightweight, zero-dependency React component for CSS multiline `line-clamp` trun
 
 ## Why `react-text-ellipsis-clamp`?
 
-- **End & Middle truncation** — CSS `line-clamp` plus binary-searched `mode="middle"` for filenames, wallets, and URLs
+- **End, Middle & Start truncation** — CSS `line-clamp` plus binary-searched `mode="middle"` and `mode="start"` with grapheme-safe Unicode slicing and optional `wordBoundary` snapping
 - **Sibling or inline toggle** — Render outside `-webkit-line-clamp` or inline on the final line (`inlineToggle`)
 - **Smart overflow detection** — `ResizeObserver` hides toggles automatically whenever text fits
 - **Controlled & uncontrolled** — Supports `expanded`, `defaultExpanded`, `onExpandChange`, and `tooltip`
@@ -48,9 +48,10 @@ export function Card({ description, filename }: { description: string; filename:
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `maxLines` | `number` | `2` | Maximum lines before truncating |
-| `mode` | `'end' \| 'middle'` | `'end'` | End clamp or binary-searched middle truncation |
+| `mode` | `'end' \| 'middle' \| 'start'` | `'end'` | End clamp, binary-searched middle truncation, or start truncation |
 | `middleRatio` | `number` | `0.55` | Prefix ratio for `mode="middle"` (`0.1`–`0.9`) |
 | `ellipsisText` | `string` | `'...'` | Ellipsis string during binary-search truncation |
+| `wordBoundary` | `boolean` | `false` | Snap binary-searched truncation boundaries to whitespace when available |
 | `inlineToggle` | `boolean` | `false` | Place toggle inline on the final clamped line |
 | `expandable` | `boolean` | `false` | Render expand/collapse toggle when overflowing |
 | `expanded` / `defaultExpanded` | `boolean` | `false` | Controlled / uncontrolled expanded state |

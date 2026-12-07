@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 - 2026-12-07
+
+### Features
+- **Start Truncation (`mode="start"`):** Extended `EllipsisMode` to `'end' | 'middle' | 'start'`, adding binary-searched start truncation (`...trailing-text`) for file paths, breadcrumbs, and trailing identifiers.
+- **Word-Boundary Snapping (`wordBoundary`):** Added `wordBoundary?: boolean` (default `false`) to snap binary-searched cut points in `end`, `start`, and `middle` modes to whitespace boundaries when whitespace exists (falling back to grapheme cuts for unbroken words).
+
+### Fixes
+- **Grapheme-Safe Unicode / Emoji Slicing:** Added `splitGraphemes()` via `Intl.Segmenter` (`granularity: 'grapheme'`) with `Array.from` fallback so emojis, ZWJ sequences, flag clusters, and combining marks are never split into lone surrogates or replacement characters.
+- **Cross-Document / Iframe Safety:** Resolved `getComputedStyle` and the fallback `resize` listener from `ownerDocument.defaultView ?? window` so portaled and iframe-rendered instances measure accurately.
+
 ## 1.3.0 - 2026-12-06
 
 ### Features
