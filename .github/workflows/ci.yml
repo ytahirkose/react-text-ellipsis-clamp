@@ -33,8 +33,11 @@ jobs:
     - name: Run linter
       run: npm run lint
 
-    - name: Run tests
-      run: npm test
+    - name: Run tests (with coverage thresholds)
+      run: npm run test:coverage
 
     - name: Run build
       run: npm run build
+
+    - name: Check bundle size
+      run: npm run size:check

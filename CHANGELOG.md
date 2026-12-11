@@ -1,5 +1,25 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixes
+- **`onTruncateChange` is pure / StrictMode-safe:** it was called inside a `setState` updater (which React may run twice). It is now fired from an effect that compares against the last reported value, so it fires exactly once per change.
+- **Rich children are no longer flattened:** `mode="middle"`, `mode="start"`, `wordBoundary` and `inlineToggle` render a truncated plain string. When `children` contains elements they now fall back to the CSS end clamp (toggle rendered below the block) and log a development warning, instead of silently dropping links/markup. *Behaviour change:* such content is end-clamped rather than middle/start-truncated.
+- **Accessibility:** when JS truncation shortens the text, the shortened string is `aria-hidden` and the full text is rendered in a visually-hidden span (`data-ellipsis-full-text`), so screen readers read the complete text. Note that `element.textContent` now contains both strings in this case.
+- **No flash of untruncated text:** measurement runs in an isomorphic layout effect (plain effect during SSR).
+- **Fewer re-measurements:** the measurement effect no longer depends on `children` / `toggleStyle` identity (keys on text content and a serialized `toggleStyle`), so inline JSX/objects don't trigger a full binary search on every render.
+- **Linear word-boundary snapping:** `wordBoundary` cut-point snapping no longer joins slices in a loop (was O(n²) per candidate).
+- **More accurate measurement probe:** copies `text-transform`, `word-spacing`, `font-variant`, `font-feature-settings`, `font-kerning`, `text-indent`, `tab-size`, `text-rendering`, `hyphens`, `direction`, `writing-mode` (and more) from the computed style, and is mounted on `document.body` so parent-scoped CSS selectors can't restyle it.
+- **Types:** removed the dependency on the `React.JSX` namespace (`as` is now typed via `React.ElementType` intrinsic names and props via `React.ComponentPropsWithoutRef`), and `react` is imported as a namespace so the declarations don't require `esModuleInterop`.
+- **Packaging:** `require` consumers now get CommonJS declarations (`dist/index.d.cts`); relative specifiers in declarations are explicit for `node16`/`nodenext` resolution.
+- **Peer dependency:** `react` peer range corrected to `>=16.14.0` — the build imports `react/jsx-runtime`, which does not exist in React 16.8–16.13. README/GUIDE updated accordingly.
+
+### Tooling & Docs
+- Jest: removed the `babel-jest` transform (there is no Babel config); CI now runs `npm run test:coverage` so thresholds are enforced (branch threshold set to 75% to match what jsdom can exercise).
+- `.bundlesizerc.json` is now enforced by `npm run size:check` (`scripts/check-size.mjs`, gzip via `node:zlib`) and run in CI. Budget updated to 4 kB: the real bundle is ~3.4 kB gzipped (docs previously claimed ~1.2 kB; 1.4.0 was already ~2.8 kB).
+- README: `expanded` defaults to `undefined` (uncontrolled), not `false`; documented the JS-vs-CSS truncation behaviour (incl. `wordBoundary` in `mode="end"` switching to JS truncation).
+- Removed unreferenced `SOCIAL_MEDIA.md` and `og-image.html`.
+
 ## 1.4.0 - 2026-12-07
 
 ### Features

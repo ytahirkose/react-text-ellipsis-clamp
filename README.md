@@ -16,7 +16,8 @@ Lightweight, zero-dependency React component for CSS multiline `line-clamp` trun
 - **Sibling or inline toggle** — Render outside `-webkit-line-clamp` or inline on the final line (`inlineToggle`)
 - **Smart overflow detection** — `ResizeObserver` hides toggles automatically whenever text fits
 - **Controlled & uncontrolled** — Supports `expanded`, `defaultExpanded`, `onExpandChange`, and `tooltip`
-- **React 16.8 – 19 & SSR safe** — External `react/jsx-runtime`, strict polymorphic `as` prop
+- **React 16.14 – 19 & SSR safe** — External `react/jsx-runtime` (React 16.14+), strict polymorphic `as` prop
+- **Accessible** — JS-truncated text keeps the full text available to screen readers
 
 ## Install
 
@@ -51,17 +52,20 @@ export function Card({ description, filename }: { description: string; filename:
 | `mode` | `'end' \| 'middle' \| 'start'` | `'end'` | End clamp, binary-searched middle truncation, or start truncation |
 | `middleRatio` | `number` | `0.55` | Prefix ratio for `mode="middle"` (`0.1`–`0.9`) |
 | `ellipsisText` | `string` | `'...'` | Ellipsis string during binary-search truncation |
-| `wordBoundary` | `boolean` | `false` | Snap binary-searched truncation boundaries to whitespace when available |
+| `wordBoundary` | `boolean` | `false` | Snap truncation boundaries to whitespace when available (in `mode="end"` this switches from the CSS clamp to JS truncation) |
 | `inlineToggle` | `boolean` | `false` | Place toggle inline on the final clamped line |
 | `expandable` | `boolean` | `false` | Render expand/collapse toggle when overflowing |
-| `expanded` / `defaultExpanded` | `boolean` | `false` | Controlled / uncontrolled expanded state |
+| `expanded` | `boolean` | `undefined` | Controlled expanded state (omit for uncontrolled) |
+| `defaultExpanded` | `boolean` | `false` | Initial state in uncontrolled mode |
 | `onExpandChange` / `onTruncateChange` | callbacks | — | Expansion & overflow state callbacks |
 | `expandText` / `collapseText` | `React.ReactNode` | `'Show more'` / `'Show less'` | Toggle button labels |
 | `renderToggle` | `(props) => React.ReactNode` | — | Custom toggle renderer |
 | `alwaysShowToggle` | `boolean` | `false` | Always render toggle even when text fits |
 | `tooltip` | `boolean \| string` | `false` | Native `title` tooltip when truncated |
 | `toggleClassName` / `toggleStyle` | `string` / `CSSProperties` | — | Toggle styling |
-| `as` | `keyof React.JSX.IntrinsicElements` | `'div'` | Polymorphic HTML element |
+| `as` | intrinsic tag name | `'div'` | Polymorphic HTML element |
+
+> `mode="middle"`, `mode="start"`, `wordBoundary` and `inlineToggle` truncate with JS and render plain text, so they need plain string children. Children containing elements fall back to the CSS end clamp (toggle below) with a dev warning. See the [guide](https://github.com/ytahirkose/react-text-ellipsis-clamp/blob/main/docs/GUIDE.md#7-rich-children-accessibility--js-vs-css-truncation).
 
 See the **[Full Guide](https://github.com/ytahirkose/react-text-ellipsis-clamp/blob/main/docs/GUIDE.md)** for `mode="middle"` examples, `inlineToggle` details, controlled recipes, ref forwarding, and SSR notes.
 

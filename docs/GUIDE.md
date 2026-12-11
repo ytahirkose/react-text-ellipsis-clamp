@@ -31,12 +31,13 @@ Combined with `ResizeObserver`, the toggle is shown **only when text actually ov
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `maxLines` | `number` | `2` | Maximum lines before truncating (clamped to `>= 1`) |
-| `mode` | `'end' \| 'middle'` | `'end'` | Truncation strategy (`'end'` or binary-searched `'middle'`) |
+| `mode` | `'end' \| 'middle' \| 'start'` | `'end'` | Truncation strategy (CSS `'end'` clamp, or binary-searched `'middle'` / `'start'`) |
 | `middleRatio` | `number` | `0.55` | Prefix vs suffix proportion when `mode="middle"` (clamped `0.1..0.9`) |
 | `ellipsisText` | `string` | `'...'` | Ellipsis delimiter used during binary-search truncation |
-| `inlineToggle` | `boolean` | `false` | Place toggle button inline inside the final clamped line |
+| `wordBoundary` | `boolean` | `false` | Snap JS truncation cuts to whitespace. In `mode="end"` this switches from the CSS clamp to JS truncation (CSS cannot snap to words) |
+| `inlineToggle` | `boolean` | `false` | Place toggle button inline inside the final clamped line (uses JS truncation) |
 | `expandable` | `boolean` | `false` | Render expand/collapse toggle when overflowing |
-| `expanded` | `boolean` | `undefined` | Controlled expanded state |
+| `expanded` | `boolean` | `undefined` (uncontrolled) | Controlled expanded state; leave undefined to use `defaultExpanded` |
 | `defaultExpanded` | `boolean` | `false` | Initial state for uncontrolled mode |
 | `onExpandChange` | `(expanded: boolean) => void` | `undefined` | Callback when toggle is clicked |
 | `onTruncateChange` | `(isTruncated: boolean) => void` | `undefined` | Callback fired when overflow state changes |
@@ -47,7 +48,7 @@ Combined with `ResizeObserver`, the toggle is shown **only when text actually ov
 | `tooltip` | `boolean \| string` | `false` | Native `title` tooltip when truncated, or custom string |
 | `toggleClassName` | `string` | `undefined` | CSS class for default toggle button |
 | `toggleStyle` | `React.CSSProperties` | `undefined` | Inline style for default toggle button |
-| `as` | `keyof React.JSX.IntrinsicElements` | `'div'` | Polymorphic intrinsic HTML element |
+| `as` | intrinsic tag name (`'div'`, `'p'`, `'span'`, …) | `'div'` | Polymorphic intrinsic HTML element |
 | `title` | `string` | `undefined` | Explicit native `title` (overrides `tooltip`) |
 | `ref` | `React.Ref<HTMLElement>` | `undefined` | Forwarded ref to the clamped text element |
 | `style` | `React.CSSProperties` | `undefined` | Custom inline styles merged with clamp styles |
@@ -125,7 +126,7 @@ export function CustomToggleBio({ bio }: { bio: string }) {
 
 ### 4. Polymorphic `as` & Strict TypeScript Types
 
-Supports React 16.8 through React 19 (`React.JSX.IntrinsicElements`):
+Supports React 16.14 through React 19 (the build imports the automatic `react/jsx-runtime`, available since React 16.14). The public types don't rely on the `React.JSX` namespace, so older `@types/react` versions work too:
 
 ```tsx
 import { Ellipsis, type EllipsisProps } from 'react-text-ellipsis-clamp';
@@ -162,7 +163,14 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
 </Ellipsis>
 ```
 
-### 7. SSR & Browser Compatibility
+### 7. Rich Children, Accessibility & JS vs CSS Truncation
+
+- `mode="end"` (default) uses pure CSS `line-clamp`: markup inside `children` (links, `<strong>`, …) is preserved and screen readers always get the full text.
+- `mode="middle"`, `mode="start"`, `wordBoundary` and `inlineToggle` use JS binary-search truncation, which renders a **plain string**. They therefore only apply when `children` is plain text (strings/numbers). If `children` contains elements, the component falls back to the CSS end clamp (with the toggle rendered below the block) and logs a development warning instead of silently flattening your markup.
+- When JS truncation shortens the text, the shortened string is `aria-hidden` and the full text is rendered in a visually-hidden span, so assistive technology reads the complete content.
+- Measurement runs in a layout effect, so there is no flash of untruncated text on the client.
+
+### 8. SSR & Browser Compatibility
 
 - **SSR Safe:** Avoids `window` / `ResizeObserver` access during server rendering (`renderToString` works cleanly).
 - **Modern Browsers:** Uses standard CSS `line-clamp` + `-webkit-line-clamp` (Chrome, Firefox 68+, Safari, Edge).
@@ -172,14 +180,16 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
 
 ## Development & Bundle Size
 
-- **ESM (`dist/index.mjs`):** ~2.17 KB minified (~1.22 KB gzipped)
-- **CJS (`dist/index.cjs`):** ~2.20 KB minified (~1.20 KB gzipped)
+- **ESM (`dist/index.mjs`):** ~8.1 KB minified (~3.4 KB gzipped)
+- **CJS (`dist/index.cjs`):** ~8.4 KB minified (~3.5 KB gzipped)
+- Budgets live in `.bundlesizerc.json` and are enforced by `npm run size:check` (run after `npm run build`; CI runs it)
 - **Dependencies:** 0 runtime dependencies
 
 ```bash
 npm install
 npm run typecheck
 npm run lint
-npm test
+npm test            # or: npm run test:coverage (enforces coverage thresholds, used in CI)
+npm run build
 npm run size:check
 ```

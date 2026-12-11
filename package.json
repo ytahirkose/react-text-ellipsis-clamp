@@ -22,9 +22,14 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     }
   },
   "files": [
@@ -38,7 +43,7 @@
     "node": ">=18.0.0"
   },
   "peerDependencies": {
-    "react": ">=16.8.0"
+    "react": ">=16.14.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
@@ -64,15 +69,16 @@
     "typescript-eslint": "^8.46.0"
   },
   "scripts": {
-    "build": "rollup -c",
-    "build:dev": "rollup -c --environment NODE_ENV:development",
+    "build": "rollup -c && node scripts/emit-cts-types.mjs",
+    "build:dev": "rollup -c --environment NODE_ENV:development && node scripts/emit-cts-types.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src __tests__",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "size:check": "npm run build && ls -la dist/ && gzip -c dist/index.mjs | wc -c && gzip -c dist/index.cjs | wc -c",
-    "prepublishOnly": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "size:check": "node scripts/check-size.mjs",
+    "prepublishOnly": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "size": "npm run build && npm run size:check"
   },
   "keywords": [
     "react",

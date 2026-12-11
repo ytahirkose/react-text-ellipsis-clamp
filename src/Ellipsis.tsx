@@ -1,6 +1,84 @@
-import React, { useMemo, useState, useEffect, useRef, useCallback, forwardRef } from 'react';
+import * as React from 'react';
+import {
+  useMemo,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  forwardRef
+} from 'react';
 
-type IntrinsicEl = keyof React.JSX.IntrinsicElements;
+// Intrinsic tag names, derived without the `React.JSX` namespace so the published types also work
+// with older `@types/react` releases (and with @types/react 19, which dropped the global JSX).
+type IntrinsicEl = Extract<React.ElementType, string>;
+
+// Measure before paint on the client (no flash of untruncated text); plain effect during SSR.
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const VISUALLY_HIDDEN_STYLE: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+  border: 0
+};
+
+// Typography-related computed properties copied onto the off-screen measurement probe so that
+// it wraps text exactly like the real element.
+const PROBE_TEXT_PROPERTIES = [
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'font-variant',
+  'font-stretch',
+  'font-kerning',
+  'font-feature-settings',
+  'font-variation-settings',
+  'font-optical-sizing',
+  'font-size-adjust',
+  'letter-spacing',
+  'word-spacing',
+  'line-height',
+  'text-transform',
+  'text-indent',
+  'text-rendering',
+  'tab-size',
+  'word-break',
+  'overflow-wrap',
+  'line-break',
+  'hyphens',
+  'white-space',
+  'direction',
+  'unicode-bidi',
+  'writing-mode',
+  'text-orientation'
+] as const;
+
+const warnedKeys = new Set<string>();
+function devWarn(key: string, message: string): void {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
+  if ((env && env.NODE_ENV === 'production') || warnedKeys.has(key)) {
+    return;
+  }
+  warnedKeys.add(key);
+  if (typeof console !== 'undefined') {
+    console.warn(`[react-text-ellipsis-clamp] ${message}`);
+  }
+}
+
+function isPlainTextChildren(children: React.ReactNode): boolean {
+  return React.Children.toArray(children).every(
+    (child) => typeof child === 'string' || typeof child === 'number'
+  );
+}
 
 export type EllipsisMode = 'end' | 'middle' | 'start';
 
@@ -52,7 +130,7 @@ export type EllipsisProps<T extends IntrinsicEl = 'div'> = {
   /** HTML tag to render (default: "div") */
   as?: T;
   children?: React.ReactNode;
-} & Omit<React.JSX.IntrinsicElements[T], 'ref' | 'children'>;
+} & Omit<React.ComponentPropsWithoutRef<T>, 'children'>;
 
 type EllipsisComponent = (<T extends IntrinsicEl = 'div'>(
   props: EllipsisProps<T> & { ref?: React.Ref<HTMLElement> }
@@ -109,12 +187,20 @@ function snapEndToWordBoundary(graphemes: string[], end: number): number {
   if (isWhitespaceGrapheme(graphemes[end])) {
     return end;
   }
-  for (let i = end - 1; i > 0; i--) {
+  // The prefix [0, i) is non-empty after trimEnd() iff it contains a non-whitespace grapheme.
+  let firstNonWhitespace = -1;
+  for (let i = 0; i < end; i++) {
+    if (!isWhitespaceGrapheme(graphemes[i])) {
+      firstNonWhitespace = i;
+      break;
+    }
+  }
+  if (firstNonWhitespace === -1) {
+    return end;
+  }
+  for (let i = end - 1; i > firstNonWhitespace; i--) {
     if (isWhitespaceGrapheme(graphemes[i])) {
-      const candidate = graphemes.slice(0, i).join('').trimEnd();
-      if (candidate.length > 0) {
-        return i;
-      }
+      return i;
     }
   }
   return end;
@@ -127,12 +213,17 @@ function snapStartToWordBoundary(graphemes: string[], start: number): number {
   if (isWhitespaceGrapheme(graphemes[start - 1]) || isWhitespaceGrapheme(graphemes[start])) {
     return start;
   }
-  for (let i = start; i < graphemes.length - 1; i++) {
+  // The suffix (i, len) is non-empty after trimStart() iff it contains a non-whitespace grapheme.
+  let lastNonWhitespace = -1;
+  for (let i = graphemes.length - 1; i > start; i--) {
+    if (!isWhitespaceGrapheme(graphemes[i])) {
+      lastNonWhitespace = i;
+      break;
+    }
+  }
+  for (let i = start; i < lastNonWhitespace; i++) {
     if (isWhitespaceGrapheme(graphemes[i])) {
-      const candidate = graphemes.slice(i + 1).join('').trimStart();
-      if (candidate.length > 0) {
-        return i + 1;
-      }
+      return i + 1;
     }
   }
   return start;
@@ -241,11 +332,26 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     const isExpanded = isControlled ? controlledExpanded : uncontrolledExpanded;
     const normalizedMaxLines = Number.isFinite(maxLines) ? Math.max(1, Math.floor(maxLines)) : 2;
     const clampedRatio = clampMiddleRatio(middleRatio);
-    const usesMeasuredTruncation =
+
+    // JS (binary-search) truncation renders a plain string, which would flatten any markup in
+    // `children`. Only use it for plain string/number children; otherwise fall back to the CSS
+    // end clamp (and a sibling toggle) so links, <strong>, etc. are preserved.
+    const plainTextChildren = useMemo(() => isPlainTextChildren(children), [children]);
+    const wantsMeasuredTruncation =
       mode === 'middle' ||
       mode === 'start' ||
       (inlineToggle && expandable) ||
       (wordBoundary && mode === 'end');
+    const usesMeasuredTruncation = wantsMeasuredTruncation && plainTextChildren;
+    const effectiveInlineToggle = inlineToggle && usesMeasuredTruncation;
+
+    if (wantsMeasuredTruncation && !plainTextChildren) {
+      devWarn(
+        'rich-children',
+        'mode="middle" / mode="start", wordBoundary and inlineToggle need plain string children. ' +
+          'Children containing elements fall back to the CSS end clamp (toggle rendered below).'
+      );
+    }
 
     const hasContent = useMemo(
       () => React.Children.toArray(children).some((child) => child !== ''),
@@ -279,18 +385,34 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     }, [isExpanded, isControlled, onExpandChange]);
 
     const updateTruncatedState = useCallback((next: boolean) => {
-      setIsTruncated((prev) => {
-        if (prev !== next) {
-          onTruncateChangeRef.current?.(next);
-        }
-        return next;
-      });
+      setIsTruncated(next);
     }, []);
+
+    // Notify truncation changes from an effect (never from inside a state updater, which React
+    // may invoke twice in StrictMode / concurrent rendering).
+    const lastReportedTruncatedRef = useRef(false);
+    useEffect(() => {
+      if (lastReportedTruncatedRef.current !== isTruncated) {
+        lastReportedTruncatedRef.current = isTruncated;
+        onTruncateChangeRef.current?.(isTruncated);
+      }
+    }, [isTruncated]);
+
+    // Stable keys so inline objects (toggleStyle) don't trigger a full re-measure every render.
+    const toggleStyleRef = useRef(toggleStyle);
+    toggleStyleRef.current = toggleStyle;
+    const toggleStyleKey = useMemo(() => {
+      try {
+        return JSON.stringify(toggleStyle ?? null);
+      } catch {
+        return String(Math.random());
+      }
+    }, [toggleStyle]);
 
     const shouldMeasure =
       usesMeasuredTruncation || expandable || onTruncateChange !== undefined || tooltip === true;
 
-    useEffect(() => {
+    useIsomorphicLayoutEffect(() => {
       if (!shouldMeasure || isExpanded) {
         return;
       }
@@ -357,6 +479,8 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         const contentWidth = Math.max(0, rawContentWidth || el.clientWidth);
 
         const probe = doc.createElement('div');
+        probe.setAttribute('aria-hidden', 'true');
+        probe.style.display = 'block';
         probe.style.position = 'absolute';
         probe.style.visibility = 'hidden';
         probe.style.pointerEvents = 'none';
@@ -367,18 +491,28 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         probe.style.padding = '0';
         probe.style.border = '0';
         probe.style.margin = '0';
+        probe.style.minWidth = '0';
+        probe.style.maxWidth = 'none';
+        probe.style.height = 'auto';
+        probe.style.maxHeight = 'none';
+        probe.style.overflow = 'visible';
+        probe.style.transform = 'none';
         probe.style.width = contentWidth > 0 ? `${contentWidth}px` : 'auto';
-        probe.style.fontFamily = computed.fontFamily;
-        probe.style.fontSize = computed.fontSize;
-        probe.style.fontWeight = computed.fontWeight;
-        probe.style.fontStyle = computed.fontStyle;
-        probe.style.letterSpacing = computed.letterSpacing;
-        probe.style.lineHeight = computed.lineHeight;
-        probe.style.wordBreak = computed.wordBreak;
-        probe.style.overflowWrap = computed.overflowWrap;
-        probe.style.whiteSpace = computed.whiteSpace;
+        for (const prop of PROBE_TEXT_PROPERTIES) {
+          const value =
+            typeof computed.getPropertyValue === 'function' ? computed.getPropertyValue(prop) : '';
+          if (value) {
+            probe.style.setProperty(prop, value);
+          }
+        }
 
-        const mountTarget = el.parentElement || doc.body;
+        // Mount on <body> rather than next to the element so descendant/sibling selectors that
+        // target the element's parent (e.g. `.card > div`) can't restyle the probe; every
+        // typography property that affects wrapping is copied above from the computed style.
+        const mountTarget = doc.body || el.parentElement;
+        if (!mountTarget) {
+          return;
+        }
         mountTarget.appendChild(probe);
 
         try {
@@ -400,7 +534,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
           let toggleProbeNode: HTMLElement | null = null;
           let spaceNode: Text | null = null;
-          if (inlineToggle && expandable) {
+          if (effectiveInlineToggle && expandable) {
             spaceNode = doc.createTextNode(' ');
             if (toggleMeasureRef.current) {
               toggleProbeNode = toggleMeasureRef.current.cloneNode(true) as HTMLElement;
@@ -416,8 +550,8 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
               btn.style.font = 'inherit';
               btn.style.display = 'inline';
               btn.style.whiteSpace = 'nowrap';
-              if (toggleStyle) {
-                Object.assign(btn.style, toggleStyle);
+              if (toggleStyleRef.current) {
+                Object.assign(btn.style, toggleStyleRef.current);
               }
               toggleProbeNode = btn;
             }
@@ -457,7 +591,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           textNode.data = plainText;
           const overflowsSelf = doesOverflow();
 
-          if (!overflowsSelf && !(inlineToggle && expandable && alwaysShowToggle)) {
+          if (!overflowsSelf && !(effectiveInlineToggle && expandable && alwaysShowToggle)) {
             setHasMeasuredSize(true);
             setTruncatedText(null);
             updateTruncatedState(false);
@@ -540,15 +674,14 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       clampedRatio,
       ellipsisText,
       wordBoundary,
-      inlineToggle,
+      effectiveInlineToggle,
       expandable,
       alwaysShowToggle,
       plainText,
       graphemes,
       expandLabelText,
       toggleClassName,
-      toggleStyle,
-      children,
+      toggleStyleKey,
       hasContent,
       updateTruncatedState
     ]);
@@ -593,7 +726,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
     const toggleElement = showToggle
       ? renderToggle
-        ? inlineToggle
+        ? effectiveInlineToggle
           ? (
             <span
               ref={(node) => {
@@ -618,9 +751,9 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
               background: 'none',
               border: 'none',
               padding: 0,
-              margin: inlineToggle ? 0 : '.25rem 0 0 0',
-              display: inlineToggle ? 'inline' : undefined,
-              whiteSpace: inlineToggle ? 'nowrap' : undefined,
+              margin: effectiveInlineToggle ? 0 : '.25rem 0 0 0',
+              display: effectiveInlineToggle ? 'inline' : undefined,
+              whiteSpace: effectiveInlineToggle ? 'nowrap' : undefined,
               cursor: 'pointer',
               textDecoration: 'underline',
               font: 'inherit',
@@ -632,8 +765,24 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         )
       : null;
 
-    const renderedBody =
-      !isExpanded && usesMeasuredTruncation && truncatedText !== null ? truncatedText : children;
+    const showsTruncatedString =
+      !isExpanded &&
+      usesMeasuredTruncation &&
+      truncatedText !== null &&
+      truncatedText !== plainText;
+
+    // When JS truncation replaces the text, expose the full text to assistive technology via a
+    // visually-hidden copy and hide the shortened string from screen readers.
+    const renderedBody = showsTruncatedString ? (
+      <>
+        <span aria-hidden="true">{truncatedText}</span>
+        <span data-ellipsis-full-text="" style={VISUALLY_HIDDEN_STYLE}>
+          {plainText}
+        </span>
+      </>
+    ) : (
+      children
+    );
 
     if (!expandable) {
       return (
@@ -643,7 +792,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       );
     }
 
-    if (inlineToggle) {
+    if (effectiveInlineToggle) {
       return (
         <Tag ref={setRefs} style={clampStyle} title={resolvedTitle} {...rest}>
           {renderedBody}

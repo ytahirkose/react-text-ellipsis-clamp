@@ -22,7 +22,6 @@ vitest.config.*
 docs/
 examples/
 demo/
-SOCIAL_MEDIA.md
 
 # CI/CD
 .github/

@@ -3,6 +3,13 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Ellipsis } from '../src/Ellipsis';
 
+/** Text as rendered visually (excludes the visually-hidden full-text copy for screen readers). */
+function visibleText(el: Element): string {
+  const clone = el.cloneNode(true) as Element;
+  clone.querySelectorAll('[data-ellipsis-full-text]').forEach((node) => node.remove());
+  return clone.textContent ?? '';
+}
+
 describe('Ellipsis', () => {
   const longText =
     'This is a very long text that should be truncated when maxLines is set to a smaller number. It contains multiple sentences and should demonstrate the ellipsis functionality properly.';
@@ -363,7 +370,7 @@ describe('Ellipsis', () => {
           </Ellipsis>
         );
         const el = container.firstChild as HTMLElement;
-        const rendered = el.textContent || '';
+        const rendered = visibleText(el) || '';
 
         expect(rendered).toContain('...');
         expect(rendered.startsWith('quarterly-')).toBe(true);
@@ -377,7 +384,7 @@ describe('Ellipsis', () => {
             {filename}
           </Ellipsis>
         );
-        const skewed = el.textContent || '';
+        const skewed = visibleText(el) || '';
         const [prefixPart, suffixPart] = skewed.split('...');
         expect(prefixPart.length).toBeGreaterThan(suffixPart.length * 4);
 
@@ -388,7 +395,7 @@ describe('Ellipsis', () => {
             {filename}
           </Ellipsis>
         );
-        expect(el.textContent).toBe(filename);
+        expect(visibleText(el)).toBe(filename);
         expect(onTruncateChange).toHaveBeenLastCalledWith(false);
       } finally {
         if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
@@ -429,14 +436,14 @@ describe('Ellipsis', () => {
           </Ellipsis>
         );
         const el = container.firstChild as HTMLElement;
-        const atZero = el.textContent || '';
+        const atZero = visibleText(el) || '';
 
         rerender(
           <Ellipsis mode="middle" maxLines={1} middleRatio={0.1} onTruncateChange={onTruncateChange}>
             {longToken}
           </Ellipsis>
         );
-        const atMin = el.textContent || '';
+        const atMin = visibleText(el) || '';
         expect(atZero).toBe(atMin);
         const [minPrefix, minSuffix] = atZero.split('...');
         expect(minPrefix.length).toBeGreaterThanOrEqual(2);
@@ -448,14 +455,14 @@ describe('Ellipsis', () => {
             {longToken}
           </Ellipsis>
         );
-        const atOverOne = el.textContent || '';
+        const atOverOne = visibleText(el) || '';
 
         rerender(
           <Ellipsis mode="middle" maxLines={1} middleRatio={0.9} onTruncateChange={onTruncateChange}>
             {longToken}
           </Ellipsis>
         );
-        const atMax = el.textContent || '';
+        const atMax = visibleText(el) || '';
         expect(atOverOne).toBe(atMax);
         const [maxPrefix, maxSuffix] = atOverOne.split('...');
         expect(maxSuffix.length).toBeGreaterThanOrEqual(2);
@@ -466,13 +473,13 @@ describe('Ellipsis', () => {
             {longToken}
           </Ellipsis>
         );
-        const atNaN = el.textContent || '';
+        const atNaN = visibleText(el) || '';
         rerender(
           <Ellipsis mode="middle" maxLines={1} middleRatio={0.55} onTruncateChange={onTruncateChange}>
             {longToken}
           </Ellipsis>
         );
-        expect(atNaN).toBe(el.textContent);
+        expect(atNaN).toBe(visibleText(el));
 
         // Long Unicode string truncates cleanly within width budget
         rerender(
@@ -480,10 +487,10 @@ describe('Ellipsis', () => {
             {unicodeFile}
           </Ellipsis>
         );
-        expect(el.textContent).toContain('...');
-        expect(el.textContent?.startsWith('şğüöçı')).toBe(true);
-        expect(el.textContent?.endsWith('özet.pdf')).toBe(true);
-        expect((el.textContent || '').length).toBeLessThanOrEqual(30);
+        expect(visibleText(el)).toContain('...');
+        expect(visibleText(el)?.startsWith('şğüöçı')).toBe(true);
+        expect(visibleText(el)?.endsWith('özet.pdf')).toBe(true);
+        expect((visibleText(el) || '').length).toBeLessThanOrEqual(30);
         expect(onTruncateChange).toHaveBeenLastCalledWith(true);
 
         // Short strings (ASCII & Unicode) are a no-op even with extreme middleRatio
@@ -492,7 +499,7 @@ describe('Ellipsis', () => {
             short.pdf
           </Ellipsis>
         );
-        expect(el.textContent).toBe('short.pdf');
+        expect(visibleText(el)).toBe('short.pdf');
         expect(onTruncateChange).toHaveBeenLastCalledWith(false);
 
         rerender(
@@ -500,7 +507,7 @@ describe('Ellipsis', () => {
             çğşıöü-özet.pdf
           </Ellipsis>
         );
-        expect(el.textContent).toBe('çğşıöü-özet.pdf');
+        expect(visibleText(el)).toBe('çğşıöü-özet.pdf');
         expect(onTruncateChange).toHaveBeenLastCalledWith(false);
       } finally {
         if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
@@ -546,19 +553,19 @@ describe('Ellipsis', () => {
         expect(el.contains(button)).toBe(true);
         expect(button.style.display).toBe('inline');
         // Total rendered text including "... Show more" fits inside 42 chars budget
-        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
-        expect(el.textContent).toContain('... Show more');
+        expect((visibleText(el) || '').length).toBeLessThanOrEqual(42);
+        expect(visibleText(el)).toContain('... Show more');
 
         // Expand shows full original text + "Show less" inline
         fireEvent.click(button);
         expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
-        expect(el.textContent).toContain(copy);
+        expect(visibleText(el)).toContain(copy);
         expect(el.contains(screen.getByRole('button', { name: 'Show less' }))).toBe(true);
 
         // Collapse returns to truncated inline state
         fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
         expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
-        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
+        expect((visibleText(el) || '').length).toBeLessThanOrEqual(42);
       } finally {
         if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
         else delete (HTMLElement.prototype as any).scrollHeight;
@@ -593,9 +600,9 @@ describe('Ellipsis', () => {
         const el = container.firstChild as HTMLElement;
         const btn = screen.getByRole('button', { name: 'More' });
         expect(el.contains(btn)).toBe(true);
-        expect(el.textContent).toContain('…');
-        expect(el.textContent).toContain('final.json');
-        expect((el.textContent || '').length).toBeLessThanOrEqual(40);
+        expect(visibleText(el)).toContain('…');
+        expect(visibleText(el)).toContain('final.json');
+        expect((visibleText(el) || '').length).toBeLessThanOrEqual(40);
       } finally {
         if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
         else delete (HTMLElement.prototype as any).scrollWidth;
@@ -642,8 +649,8 @@ describe('Ellipsis', () => {
         const showMoreBtn = screen.getByRole('button', { name: 'Show more' });
         expect(el.contains(showMoreBtn)).toBe(true);
         expect(showMoreBtn).toHaveAttribute('aria-expanded', 'false');
-        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
-        expect(el.textContent).toContain('... Show more');
+        expect((visibleText(el) || '').length).toBeLessThanOrEqual(42);
+        expect(visibleText(el)).toContain('... Show more');
         expect(el.getAttribute('title')).toBe(copy);
 
         // Clicking inline toggle while controlled at false fires onExpandChange(true) without flipping internal state
@@ -653,8 +660,8 @@ describe('Ellipsis', () => {
         expect(onExpandChange).toHaveBeenNthCalledWith(1, true);
         expect(onExpandChange).toHaveBeenNthCalledWith(2, true);
         expect(screen.queryByRole('button', { name: 'Show less' })).not.toBeInTheDocument();
-        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
-        expect(el.textContent).not.toContain(copy);
+        expect((visibleText(el) || '').length).toBeLessThanOrEqual(42);
+        expect(visibleText(el)).not.toContain(copy);
 
         // Parent updates controlled prop to true -> expands inline cleanly
         rerender(
@@ -673,7 +680,7 @@ describe('Ellipsis', () => {
         const showLessBtn = screen.getByRole('button', { name: 'Show less' });
         expect(el.contains(showLessBtn)).toBe(true);
         expect(showLessBtn).toHaveAttribute('aria-expanded', 'true');
-        expect(el.textContent).toContain(copy);
+        expect(visibleText(el)).toContain(copy);
         expect(el.getAttribute('title')).toBeNull();
 
         // Clicking inline toggle while controlled at true fires onExpandChange(false) without collapsing internally
@@ -683,7 +690,7 @@ describe('Ellipsis', () => {
         expect(onExpandChange).toHaveBeenNthCalledWith(3, false);
         expect(onExpandChange).toHaveBeenNthCalledWith(4, false);
         expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
-        expect(el.textContent).toContain(copy);
+        expect(visibleText(el)).toContain(copy);
 
         // Parent updates controlled prop back to false -> re-truncates inline
         rerender(
@@ -699,8 +706,8 @@ describe('Ellipsis', () => {
           </Ellipsis>
         );
         expect(screen.getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
-        expect((el.textContent || '').length).toBeLessThanOrEqual(42);
-        expect(el.textContent).toContain('... Show more');
+        expect((visibleText(el) || '').length).toBeLessThanOrEqual(42);
+        expect(visibleText(el)).toContain('... Show more');
       } finally {
         if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
         else delete (HTMLElement.prototype as any).scrollHeight;
@@ -758,7 +765,7 @@ describe('Ellipsis', () => {
           </Ellipsis>
         );
         const el = container.firstChild as HTMLElement;
-        const middleOut = el.textContent || '';
+        const middleOut = visibleText(el) || '';
 
         expect(middleOut).toContain('...');
         expect(hasLoneSurrogate(middleOut)).toBe(false);
@@ -772,7 +779,7 @@ describe('Ellipsis', () => {
             {emojiText}
           </Ellipsis>
         );
-        const startOut = el.textContent || '';
+        const startOut = visibleText(el) || '';
         expect(startOut.startsWith('...')).toBe(true);
         expect(hasLoneSurrogate(startOut)).toBe(false);
         expect(startOut).toContain('👨‍👩‍👧‍👦Team');
@@ -782,7 +789,7 @@ describe('Ellipsis', () => {
             {emojiText}
           </Ellipsis>
         );
-        const endOut = el.textContent || '';
+        const endOut = visibleText(el) || '';
         expect(hasLoneSurrogate(endOut)).toBe(false);
         expect(endOut.startsWith('🚀')).toBe(true);
       } finally {
@@ -827,7 +834,7 @@ describe('Ellipsis', () => {
           </Ellipsis>
         );
         const el = container.firstChild as HTMLElement;
-        const rendered = el.textContent || '';
+        const rendered = visibleText(el) || '';
 
         expect(rendered.startsWith('...')).toBe(true);
         expect(rendered.endsWith('/EllipsisButton.tsx')).toBe(true);
@@ -840,7 +847,7 @@ describe('Ellipsis', () => {
             {filePath}
           </Ellipsis>
         );
-        expect(el.textContent).toBe(filePath);
+        expect(visibleText(el)).toBe(filePath);
         expect(onTruncateChange).toHaveBeenLastCalledWith(false);
       } finally {
         if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
@@ -886,7 +893,7 @@ describe('Ellipsis', () => {
         const el = container.firstChild as HTMLElement;
         // "Alpha beta gamma" is 16 + "..." = 19 > 18, so without wordBoundary it would be "Alpha beta gamm...",
         // with wordBoundary it snaps cleanly to "Alpha beta..."
-        expect(el.textContent).toBe('Alpha beta...');
+        expect(visibleText(el)).toBe('Alpha beta...');
 
         // mode="start" + wordBoundary
         rerender(
@@ -895,7 +902,7 @@ describe('Ellipsis', () => {
           </Ellipsis>
         );
         // "...eta theta" (12 chars) or "...zeta eta theta" (17 chars <= 18) -> clean whole words!
-        expect(el.textContent).toBe('...zeta eta theta');
+        expect(visibleText(el)).toBe('...zeta eta theta');
 
         // mode="middle" + wordBoundary
         Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 192 }); // 24 chars
@@ -904,7 +911,7 @@ describe('Ellipsis', () => {
             {sentence}
           </Ellipsis>
         );
-        const midWordOut = el.textContent || '';
+        const midWordOut = visibleText(el) || '';
         const [prefix, suffix] = midWordOut.split('...');
         expect(sentence.startsWith(prefix)).toBe(true);
         expect(sentence.endsWith(suffix)).toBe(true);
@@ -918,15 +925,15 @@ describe('Ellipsis', () => {
             {unbroken}
           </Ellipsis>
         );
-        expect(el.textContent).toBe(`${unbroken.slice(0, 21)}...`);
-        expect((el.textContent || '').length).toBeGreaterThan(3);
+        expect(visibleText(el)).toBe(`${unbroken.slice(0, 21)}...`);
+        expect((visibleText(el) || '').length).toBeGreaterThan(3);
 
         rerender(
           <Ellipsis mode="start" maxLines={1} wordBoundary={true}>
             {unbroken}
           </Ellipsis>
         );
-        expect(el.textContent).toBe(`...${unbroken.slice(-21)}`);
+        expect(visibleText(el)).toBe(`...${unbroken.slice(-21)}`);
       } finally {
         if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
         else delete (HTMLElement.prototype as any).scrollWidth;
