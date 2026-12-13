@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-13
+
 ### Fixes
 - **`onTruncateChange` is pure / StrictMode-safe:** it was called inside a `setState` updater (which React may run twice). It is now fired from an effect that compares against the last reported value, so it fires exactly once per change.
 - **Rich children are no longer flattened:** `mode="middle"`, `mode="start"`, `wordBoundary` and `inlineToggle` render a truncated plain string. When `children` contains elements they now fall back to the CSS end clamp (toggle rendered below the block) and log a development warning, instead of silently dropping links/markup. *Behaviour change:* such content is end-clamped rather than middle/start-truncated.
