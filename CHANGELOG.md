@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-14
+
+### Fixes
+- **React Server Components:** prepended `"use client";` directive to both `dist/index.mjs` and `dist/index.cjs` outputs after bundling/minification.
+- **Package `exports`:** exposed `./package.json`.
+
 ## [1.5.0] - 2026-12-13
 
 ### Fixes

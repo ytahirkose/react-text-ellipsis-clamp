@@ -19,3 +19,13 @@ for (const name of readdirSync(dist)) {
     source.replace(relative, (_, a, spec, b) => `${a}${strip(spec)}.cjs${b}`)
   );
 }
+
+// Rollup / terser can drop top-level "use client" directives; ensure React Server Components
+// consumers receive it at the very top of both ESM and CJS bundles.
+for (const bundle of ['index.mjs', 'index.cjs']) {
+  const file = resolve(dist, bundle);
+  const content = readFileSync(file, 'utf8');
+  if (!content.startsWith('"use client"')) {
+    writeFileSync(file, `"use client";\n${content}`, 'utf8');
+  }
+}
