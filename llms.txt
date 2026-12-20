@@ -1,0 +1,119 @@
+# react-text-ellipsis-clamp
+
+> Lightweight, zero-dependency React component and headless hook for CSS multiline `line-clamp`, grapheme-safe middle/start truncation, inline expand/collapse toggles, LLM streaming-safe updates, and `ResizeObserver` overflow detection.
+
+- Version: 1.6.0
+- Peer dependency: `react >= 16.14.0` (tested on React 19)
+- Runtime dependencies: 0
+- Bundle size: ~3.90 kB gzipped ESM (`dist/index.mjs`), ~3.99 kB gzipped CJS (`dist/index.cjs`)
+- RSC directive: `"use client";` at byte 0 of both ESM and CJS bundles
+- License: MIT
+- Repo: https://github.com/ytahirkose/react-text-ellipsis-clamp
+- Demo: https://ytahirkose.github.io/react-text-ellipsis-clamp/
+
+## Exports
+
+```ts
+import {
+  Ellipsis,
+  useTruncation,
+  type EllipsisMode,
+  type EllipsisProps,
+  type EllipsisToggleRenderProps,
+  type UseTruncationOptions,
+  type UseTruncationResult
+} from 'react-text-ellipsis-clamp';
+```
+
+## `<Ellipsis>` Key Props
+
+- `maxLines?: number` (default: `2`; normalized to `>= 1`, non-finite -> `2`)
+- `mode?: 'end' | 'middle' | 'start'` (default: `'end'`)
+- `middleRatio?: number` (default: `0.55`, clamped `0.1..0.9`)
+- `ellipsisText?: string` (default: `'...'`)
+- `wordBoundary?: boolean` (default: `false`; switches `mode="end"` to JS truncation)
+- `inlineToggle?: boolean` (default: `false`; places toggle on final line via JS binary search)
+- `expandable?: boolean` (default: `false`)
+- `expanded?: boolean` (controlled) / `defaultExpanded?: boolean` (default: `false`)
+- `onExpandChange?: (expanded: boolean) => void`
+- `onTruncateChange?: (isTruncated: boolean) => void` (StrictMode-safe effect)
+- `expandText?: React.ReactNode` (default: `'Show more'`)
+- `collapseText?: React.ReactNode` (default: `'Show less'`)
+- `renderToggle?: ({ expanded, toggle, isTruncated }) => React.ReactNode`
+- `alwaysShowToggle?: boolean` (default: `false`)
+- `tooltip?: boolean | string` (default: `false`)
+- `toggleClassName?: string` / `toggleStyle?: React.CSSProperties`
+- `streaming?: boolean` (default: `false`; rAF-coalesced overflow checks, zero-jitter CSS clamp during active streaming, immediate final measurement on `true -> false`)
+- `as?: IntrinsicTagName` (default: `'div'`; polymorphic HTML element)
+- `ref?: React.Ref<HTMLElement>` (supports React 19 ref cleanup callbacks)
+
+Important: `mode="middle"`, `mode="start"`, `wordBoundary`, and `inlineToggle` require plain string/number children. Rich JSX children automatically fall back to CSS end clamp (sibling toggle below) with a dev warning so markup is never flattened.
+
+## `useTruncation(ref, options?)`
+
+Headless hook for custom clamped components:
+
+```ts
+function useTruncation<T extends HTMLElement = HTMLElement>(
+  ref: { readonly current: T | null },
+  options?: {
+    maxLines?: number;
+    streaming?: boolean; // default: false
+    disabled?: boolean;  // default: false
+    contentKey?: unknown;
+    onTruncateChange?: (isTruncated: boolean) => void;
+  }
+): {
+  isTruncated: boolean;
+  hasMeasured: boolean;
+  measure: () => void;
+};
+```
+
+- Uses `ResizeObserver` with `ownerDocument.defaultView` `resize` event fallback (iframe- and SSR-safe).
+- Rebinds automatically when the ref element swaps (e.g. polymorphic tag changes).
+- Under `streaming: true`, coalesces layout reads to at most one `requestAnimationFrame`, cancels pending frames on unmount/exit, and ignores stale late callbacks via token guarding.
+
+## Recipes
+
+### Expandable Card with Tooltip and Inline Toggle
+
+```tsx
+<Ellipsis as="p" maxLines={3} expandable inlineToggle tooltip>
+  {description}
+</Ellipsis>
+```
+
+### Middle Truncation for Filenames / Hashes / URLs
+
+```tsx
+<Ellipsis mode="middle" maxLines={1} middleRatio={0.55} tooltip>
+  quarterly-financial-report-q4-2026-audited-final-signed.pdf
+</Ellipsis>
+```
+
+### LLM Streaming Response (Zero-Jitter)
+
+```tsx
+<Ellipsis as="p" maxLines={4} expandable streaming={isStreaming} tooltip>
+  {streamedMarkdownOrText}
+</Ellipsis>
+```
+
+### Headless Hook
+
+```tsx
+import { useRef } from 'react';
+import { useTruncation } from 'react-text-ellipsis-clamp';
+
+export function CustomClamp({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const { isTruncated, measure } = useTruncation(ref, { maxLines: 2, contentKey: text });
+  return (
+    <div>
+      <p ref={ref} className="line-clamp-2">{text}</p>
+      {isTruncated && <button type="button" onClick={measure}>Recheck</button>}
+    </div>
+  );
+}
+```

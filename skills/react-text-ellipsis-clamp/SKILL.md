@@ -1,0 +1,77 @@
+---
+name: react-text-ellipsis-clamp
+description: Use when truncating multiline text, filenames/hashes/URLs (middle/start), adding inline Show more/less toggles, handling LLM streaming output with zero layout jitter, or detecting CSS line-clamp overflow in React using react-text-ellipsis-clamp.
+---
+
+# react-text-ellipsis-clamp
+
+Lightweight (~3.9 kB gzipped), zero-dependency React component (`<Ellipsis>`) and headless hook (`useTruncation`) supporting React 16.14–19, RSC (`"use client";`), and SSR.
+
+## Decision Guide
+
+- **Simple multiline clamp or rich JSX children (`<a>`, `<strong>`)**: use `<Ellipsis maxLines={2} expandable tooltip>`.
+- **Filenames, wallet addresses, URLs**: use `<Ellipsis mode="middle" maxLines={1} middleRatio={0.55} tooltip>`.
+- **File paths or breadcrumbs (keep trailing segment)**: use `<Ellipsis mode="start" maxLines={1} tooltip>`.
+- **Whole-word cuts or inline `"… Show more"` on the last line**: add `wordBoundary` and/or `inlineToggle` (requires plain string/number children).
+- **LLM / AI token streaming**: pass `streaming={isStreaming}` so updates stay on zero-jitter CSS `line-clamp` and coalesce overflow checks via `requestAnimationFrame`, then settle with an immediate final measurement when `isStreaming` turns `false`.
+- **Custom layout / Tailwind `line-clamp-*` without `<Ellipsis>`**: use `useTruncation(ref, { maxLines, streaming, contentKey, onTruncateChange })`.
+
+## Key Recipes
+
+### Expandable Paragraph with Inline Toggle
+
+```tsx
+import { Ellipsis } from 'react-text-ellipsis-clamp';
+
+export function Bio({ text }: { text: string }) {
+  return (
+    <Ellipsis as="p" maxLines={3} expandable inlineToggle tooltip>
+      {text}
+    </Ellipsis>
+  );
+}
+```
+
+### LLM Streaming Message
+
+```tsx
+import { Ellipsis } from 'react-text-ellipsis-clamp';
+
+export function AssistantMessage({ text, isStreaming }: { text: string; isStreaming: boolean }) {
+  return (
+    <Ellipsis as="p" maxLines={4} expandable streaming={isStreaming} tooltip>
+      {text}
+    </Ellipsis>
+  );
+}
+```
+
+### Headless Hook
+
+```tsx
+import { useRef } from 'react';
+import { useTruncation } from 'react-text-ellipsis-clamp';
+
+export function ClampedSummary({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { isTruncated, hasMeasured, measure } = useTruncation(ref, {
+    maxLines: 2,
+    contentKey: text
+  });
+  return (
+    <>
+      <div ref={ref} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+        {text}
+      </div>
+      {hasMeasured && isTruncated && <button type="button" onClick={measure}>Recheck</button>}
+    </>
+  );
+}
+```
+
+## Gotchas
+
+- `mode="middle"`, `mode="start"`, `wordBoundary`, and `inlineToggle` flatten to plain text, so rich JSX children automatically fall back to the CSS end clamp with a sibling toggle below (and log a dev warning).
+- Keep `onTruncateChange` handlers lightweight; the library already guarantees StrictMode-safe single firing per transition.
+- When JS truncation shortens text, the visible text is `aria-hidden="true"` and the full text lives in `<span data-ellipsis-full-text>`. Query visible text by ignoring `[data-ellipsis-full-text]` in tests.
+- Do not add `overflow: hidden` wrappers around sibling toggle buttons; `<Ellipsis>` renders sibling toggles outside the clamped element specifically to avoid clipping.

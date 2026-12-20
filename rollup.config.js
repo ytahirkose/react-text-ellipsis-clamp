@@ -26,7 +26,7 @@ export default defineConfig([
         declarationDir: 'dist',
         exclude: ['**/*.test.*', '**/__tests__/**']
       }),
-      ...(devMode ? [] : [terser()])
+      ...(devMode ? [] : [terser({ compress: { passes: 2 } })])
     ]
   },
   // CJS build
@@ -47,7 +47,7 @@ export default defineConfig([
         declaration: false,
         exclude: ['**/*.test.*', '**/__tests__/**']
       }),
-      ...(devMode ? [] : [terser()])
+      ...(devMode ? [] : [terser({ compress: { passes: 2 } })])
     ]
   }
 ]);

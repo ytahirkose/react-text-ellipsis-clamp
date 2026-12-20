@@ -25,7 +25,7 @@ for (const name of readdirSync(dist)) {
 for (const bundle of ['index.mjs', 'index.cjs']) {
   const file = resolve(dist, bundle);
   const content = readFileSync(file, 'utf8');
-  if (!content.startsWith('"use client"')) {
+  if (!content.startsWith('"use client";')) {
     writeFileSync(file, `"use client";\n${content}`, 'utf8');
   }
 }

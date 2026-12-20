@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-20
+
+### Features
+- **LLM streaming-safe mode (`streaming`):** Added `streaming?: boolean` (default `false`) to `<Ellipsis>` and `useTruncation`. While `streaming={true}`, updates stay on zero-jitter CSS `line-clamp`, skip `Intl.Segmenter` and DOM probe allocations, and coalesce overflow measurements to at most one `requestAnimationFrame` (via `ownerDocument.defaultView`). Pending frames are cancelled cleanly on unmount or exit, guarded against stale late callbacks, and transitioning `streaming` from `true` → `false` triggers an immediate final measurement.
+- **Headless `useTruncation(ref, options?)` hook:** Exported reusable `useTruncation`, `UseTruncationOptions`, and `UseTruncationResult` from the package root (`src/useTruncation.ts`), providing `ResizeObserver` overflow detection with iframe-safe `resize` fallback, optional `streaming` rAF coalescing, manual `measure()`, and automatic observer rebinding on element swaps. Reused internally by `<Ellipsis>`.
+
+### Fixes & Accessibility
+- **Polymorphic `as` observer leak:** Rebound `ResizeObserver` cleanly whenever the `as` tag changes in both CSS and JS-measured modes instead of leaving observers attached to a detached element.
+- **WAI-ARIA `aria-controls`:** Automatically linked default sibling expand/collapse buttons to the clamped element via React 18+ `useId()` (respecting an explicit `id` prop), while omitting circular `aria-controls` on inline toggles.
+- **React 19 ref cleanup forwarding:** Forwarded cleanup functions returned by callback refs while clearing `innerRef.current`.
+- **Performance (CSS/streaming paths):** Computed `plainText` only when needed for JS truncation or `tooltip={true}`, skipped `splitGraphemes` in CSS/streaming mode (eliminating O(N²) allocations during streaming), cached `Intl.Segmenter` by constructor reference, and removed duplicate `React.Children.toArray` calls.
+- **DOM & purity hardening:** Replaced `Math.random()` fallback in `toggleStyleKey` with a deterministic object token, stripped `id` from cloned inline toggle probes, passed stable `setToggleMeasureRef` callback instead of inline arrows, omitted empty `style={}` when expanded without custom styles, and made the `"use client";` guard match exact semicolon prefix.
+
+### AI Discoverability & Trust Files
+- Added `llms.txt` (exported at `./llms.txt`), `AGENTS.md`, `SECURITY.md`, and `skills/react-text-ellipsis-clamp/SKILL.md`.
+- Updated `README.md` with `@re-dev/react-truncate` comparison table, LLM streaming recipe, `useTruncation` example, and AI discoverability links.
+- Updated `demo/index.html` version/size badges and summary.
+- Kept zero runtime dependencies and kept both `dist/index.mjs` (3.90 kB gzipped) and `dist/index.cjs` (3.99 kB gzipped) under the 4 kB gzip budget.
+
 ## [1.5.1] - 2026-12-14
 
 ### Fixes
