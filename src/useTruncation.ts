@@ -16,19 +16,29 @@ export const isZeroBox = (el: HTMLElement): boolean =>
 export const isOverflowing = (el: HTMLElement): boolean =>
   el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
 
-/** @internal Observe element resizes with a safe window resize fallback when ResizeObserver is absent. */
-export function observeResize(el: HTMLElement, onResize: () => void): (() => void) | undefined {
+/**
+ * @internal Observe element resizes (window `resize` fallback when `ResizeObserver` is absent) and
+ * web-font loads: a font swap changes text metrics without necessarily resizing a clamped box, so
+ * `ResizeObserver` alone would leave a stale measurement.
+ */
+export function observeResize(el: HTMLElement, onResize: () => void): () => void {
+  const fonts = (el.ownerDocument as { fonts?: EventTarget } | null)?.fonts;
+  const onFonts = () => onResize();
+  fonts?.addEventListener?.('loadingdone', onFonts);
+  let stop: (() => void) | undefined;
   if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(onResize);
+    const observer = new ResizeObserver(() => onResize());
     observer.observe(el);
-    return () => observer.disconnect();
+    stop = () => observer.disconnect();
+  } else {
+    const win = getOwnerWindow(el);
+    win?.addEventListener('resize', onResize);
+    stop = () => win?.removeEventListener('resize', onResize);
   }
-  const win = getOwnerWindow(el);
-  if (win) {
-    win.addEventListener('resize', onResize);
-    return () => win.removeEventListener('resize', onResize);
-  }
-  return undefined;
+  return () => {
+    stop();
+    fonts?.removeEventListener?.('loadingdone', onFonts);
+  };
 }
 
 /** @internal Fire onTruncateChange once per state transition (StrictMode-safe). */

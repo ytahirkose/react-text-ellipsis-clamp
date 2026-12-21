@@ -427,7 +427,12 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
         const padX = parsePx(computed.paddingLeft) + parsePx(computed.paddingRight);
         const borderX = parsePx(computed.borderLeftWidth) + parsePx(computed.borderRightWidth);
-        const rectWidth = getRect(el)?.width ?? 0;
+        // getBoundingClientRect() is subpixel-precise but includes CSS transforms (e.g. a dialog
+        // opening with `scale(.9)`), and ResizeObserver never fires when a transform changes.
+        // Trust it only while it agrees with the untransformed, integer-rounded offsetWidth.
+        const rect = getRect(el)?.width ?? 0;
+        const offsetW = el.offsetWidth;
+        const rectWidth = offsetW > 0 && Math.abs(rect - offsetW) > 1 ? offsetW : rect;
         const rawContentWidth =
           rectWidth > 0 ? rectWidth - padX - borderX : el.clientWidth - padX;
         const contentWidth = Math.max(0, rawContentWidth || el.clientWidth);
