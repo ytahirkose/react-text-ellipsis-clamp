@@ -113,6 +113,9 @@ function createFakeResizeObserver() {
   };
 }
 
+// Callback-ref cleanup functions only exist in React 19+ (CI also runs the suite on React 18).
+const supportsRefCleanup = Number(React.version.split('.')[0]) >= 19;
+
 describe('useTruncation & streaming mode', () => {
   afterEach(() => {
     jest.restoreAllMocks();
@@ -463,11 +466,12 @@ describe('useTruncation & streaming mode', () => {
       expect(ro.instances[0].disconnected).toBe(true);
       expect(ro.instances).toHaveLength(2);
       expect(ro.instances[1].observed[0].tagName).toBe('P');
-      expect(refCleanup).toHaveBeenCalledTimes(1);
+      if (supportsRefCleanup) expect(refCleanup).toHaveBeenCalledTimes(1);
 
       unmount();
       expect(ro.instances[1].disconnected).toBe(true);
-      expect(refCleanup).toHaveBeenCalledTimes(2);
+      if (supportsRefCleanup) expect(refCleanup).toHaveBeenCalledTimes(2);
+      else expect(mountedNodes[mountedNodes.length - 1]).toBeNull();
     } finally {
       ro.restore();
       restoreHeights();

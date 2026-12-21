@@ -6,14 +6,22 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    name: Test
+    name: Node ${{ matrix.node-version }} / React ${{ matrix.react }}
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20, 22]
+        node-version: [20, 22, 24]
+        react: [19]
+        include:
+          - node-version: 22
+            react: 18
 
     steps:
     - name: Checkout code
@@ -26,6 +34,10 @@ jobs:
 
     - name: Install dependencies
       run: npm install
+
+    - name: Use React ${{ matrix.react }}
+      if: matrix.react != 19
+      run: npm install --no-save react@${{ matrix.react }} react-dom@${{ matrix.react }}
 
     - name: Run type checking
       run: npm run typecheck
@@ -41,3 +53,6 @@ jobs:
 
     - name: Check bundle size
       run: npm run size:check
+
+    - name: Check package contents
+      run: npm pack --dry-run
