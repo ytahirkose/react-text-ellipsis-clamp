@@ -43,11 +43,12 @@ Combined with `ResizeObserver`, the toggle is shown **only when text actually ov
 | `onTruncateChange` | `(isTruncated: boolean) => void` | `undefined` | Callback fired when overflow state changes |
 | `expandText` | `React.ReactNode` | `'Show more'` | Label when collapsed |
 | `collapseText` | `React.ReactNode` | `'Show less'` | Label when expanded |
-| `renderToggle` | `(props: EllipsisToggleRenderProps) => React.ReactNode` | `undefined` | Custom toggle button renderer |
+| `renderToggle` | `(props: EllipsisToggleRenderProps) => React.ReactNode` | `undefined` | Custom toggle renderer; props are `{ expanded, toggle, isTruncated, toggleProps }` |
 | `alwaysShowToggle` | `boolean` | `false` | Always display toggle even when text fits |
 | `tooltip` | `boolean \| string` | `false` | Native `title` tooltip when truncated, or custom string |
 | `toggleClassName` | `string` | `undefined` | CSS class for default toggle button |
 | `toggleStyle` | `React.CSSProperties` | `undefined` | Inline style for default toggle button |
+| `streaming` | `boolean` | `false` | LLM streaming mode: CSS clamp only, rAF-coalesced overflow checks, final measurement when it turns `false` |
 | `as` | intrinsic tag name (`'div'`, `'p'`, `'span'`, …) | `'div'` | Polymorphic intrinsic HTML element |
 | `title` | `string` | `undefined` | Explicit native `title` (overrides `tooltip`) |
 | `ref` | `React.Ref<HTMLElement>` | `undefined` | Forwarded ref to the clamped text element |
@@ -124,6 +125,32 @@ export function CustomToggleBio({ bio }: { bio: string }) {
 }
 ```
 
+Spread `toggleProps` instead of wiring `onClick` yourself to keep the custom toggle accessible
+(`type="button"`, `aria-expanded`, and `aria-controls` for sibling toggles):
+
+```tsx
+<Ellipsis
+  maxLines={2}
+  expandable
+  renderToggle={({ toggleProps, expanded }) => (
+    <button {...toggleProps} className="link-btn">{expanded ? 'Collapse ↑' : 'Read full bio ↓'}</button>
+  )}
+>
+  {bio}
+</Ellipsis>
+```
+
+### 3b. Styling Truncated Content (`data-truncated`)
+
+The clamped element has `data-truncated="true"` while collapsed content overflows, so CSS can react
+without extra state:
+
+```css
+.excerpt[data-truncated] {
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+```
+
 ### 4. Polymorphic `as` & Strict TypeScript Types
 
 Supports React 16.14 through React 19 (the build imports the automatic `react/jsx-runtime`, available since React 16.14). The public types don't rely on the `React.JSX` namespace, so older `@types/react` versions work too:
@@ -170,7 +197,25 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
 - When JS truncation shortens the text, the shortened string is `aria-hidden` and the full text is rendered in a visually-hidden span, so assistive technology reads the complete content.
 - Measurement runs in a layout effect, so there is no flash of untruncated text on the client.
 
-### 8. SSR & Browser Compatibility
+### 8. LLM Streaming & the Headless Hook
+
+- `streaming={isStreaming}` keeps the component on the CSS clamp while tokens arrive (even for
+  `mode="middle"`, `wordBoundary`, `inlineToggle`), coalesces overflow checks to one
+  `requestAnimationFrame`, and runs a final measurement when streaming ends.
+- `useTruncation(ref, { contentKey, streaming })` gives you `isTruncated`, `hasMeasured` and
+  `measure()` for elements you clamp yourself (e.g. Tailwind `line-clamp-2`). It never styles the
+  element.
+- Both re-measure on `ResizeObserver`, on window `resize` (fallback), and when web fonts finish
+  loading (`document.fonts` `loadingdone`).
+
+### 9. Layout Notes for JS Modes
+
+- JS truncation measures the element's own layout width (`offsetWidth`; CSS transforms such as
+  `scale()` are ignored). Inside flex rows give the element room to shrink (`min-width: 0`).
+- After animations the observers cannot see, call `measure()` from `useTruncation` or re-key the
+  element.
+
+### 10. SSR & Browser Compatibility
 
 - **SSR Safe:** Avoids `window` / `ResizeObserver` access during server rendering (`renderToString` works cleanly).
 - **Modern Browsers:** Uses standard CSS `line-clamp` + `-webkit-line-clamp` (Chrome, Firefox 68+, Safari, Edge).
@@ -180,8 +225,8 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
 
 ## Development & Bundle Size
 
-- **ESM (`dist/index.mjs`):** ~8.1 KB minified (~3.4 KB gzipped)
-- **CJS (`dist/index.cjs`):** ~8.4 KB minified (~3.5 KB gzipped)
+- **ESM (`dist/index.mjs`):** ~8.6 KB minified (~4.0 KB gzipped)
+- **CJS (`dist/index.cjs`):** ~9.0 KB minified (~4.1 KB gzipped)
 - Budgets live in `.bundlesizerc.json` and are enforced by `npm run size:check` (run after `npm run build`; CI runs it)
 - **Dependencies:** 0 runtime dependencies
 

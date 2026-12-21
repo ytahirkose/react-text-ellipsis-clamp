@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-21
+
+### Fixes
+- **Web fonts:** overflow is re-measured when `document.fonts` fires `loadingdone`, for both JS truncation and `useTruncation` / the CSS clamp. A font swap changes text metrics without necessarily resizing a clamped box, so `ResizeObserver` alone left a stale result (missing toggle, or text cut too short/long).
+- **CSS transforms:** JS truncation (`mode="middle" | "start"`, `wordBoundary`, `inlineToggle`) measured the element with `getBoundingClientRect()`, which includes transforms. Content mounted inside a scaled container (e.g. a dialog animating from `scale(.9)`) stayed over-truncated because `ResizeObserver` does not fire on transform changes. The rect is now only used while it agrees with `offsetWidth`.
+
+### Features
+- **`toggleProps` for custom toggles:** `renderToggle` now also receives `toggleProps` (`type`, `onClick`, `aria-expanded`, and `aria-controls` for sibling toggles). Spread it on your `<button>` to get the same accessibility wiring as the default toggle.
+- **`data-truncated="true"`** on the clamped element while collapsed content overflows — a styling/testing hook (fade masks etc.). Passing `data-truncated` yourself overrides it.
+
+### Docs, AI & tooling
+- Full TSDoc (`@default`, `@example`) on every export and prop.
+- New `llms-full.txt` (exported as `react-text-ellipsis-clamp/llms-full.txt`): complete props table, rendered DOM, streaming semantics, recipes for chat UIs / agent logs, testing with jsdom, pitfalls.
+- README comparison table vs `@re-dev/react-truncate`, `react-lines-ellipsis`, `react-truncate-markup` and CSS `line-clamp`; GUIDE gains streaming, `toggleProps`, `data-truncated` and layout sections; demo gains an LLM streaming card.
+- CI: Node 20/22/24 on React 19 plus a React 18 job, read-only `GITHUB_TOKEN`, `npm pack --dry-run`. New SSR (node environment) and compile-time type tests.
+- Dev dependencies: `@rollup/plugin-terser` 1.x (drops vulnerable `serialize-javascript`), Jest 30.5.
+- Size budget raised to 4.5 kB gzipped; bundles are ~4.0 kB (ESM) / ~4.1 kB (CJS), up from 3.90 / 3.99 kB.
+
 ## [1.6.0] - 2026-12-20
 
 ### Features

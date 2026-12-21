@@ -1,7 +1,7 @@
 {
   "name": "react-text-ellipsis-clamp",
-  "version": "1.6.0",
-  "description": "Lightweight React component to clamp multiline text with CSS line-clamp, overflow detection, and optional expand/collapse controls. Zero runtime dependencies, full TypeScript support.",
+  "version": "1.7.0",
+  "description": "Zero-dependency React multiline text clamp: CSS line-clamp, grapheme-safe middle/start truncation, accessible Show more/less toggles, LLM streaming-safe mode, and a headless useTruncation overflow hook. TypeScript, SSR/RSC ready.",
   "author": {
     "name": "Yaşar Tahir Köse",
     "email": "ytahirkose@gmail.com",
@@ -32,6 +32,7 @@
       }
     },
     "./llms.txt": "./llms.txt",
+    "./llms-full.txt": "./llms-full.txt",
     "./package.json": "./package.json"
   },
   "files": [
@@ -40,6 +41,7 @@
     "CHANGELOG.md",
     "LICENSE",
     "llms.txt",
+    "llms-full.txt",
     "AGENTS.md",
     "SECURITY.md",
     "skills/react-text-ellipsis-clamp/SKILL.md"
@@ -111,6 +113,11 @@
     "react-hook",
     "llm",
     "streaming",
-    "ai"
+    "ai",
+    "middle-ellipsis",
+    "show-more",
+    "read-more",
+    "headless",
+    "chat-ui"
   ]
 }

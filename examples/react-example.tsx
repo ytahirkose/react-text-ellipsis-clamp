@@ -90,8 +90,36 @@ const App: React.FC = () => {
           ))}
         </div>
       </section>
+
+      <section style={{ marginBottom: '40px' }}>
+        <h2>LLM Chat Message (streaming + accessible custom toggle)</h2>
+        <ChatMessage
+          text="Streaming answers stay on the zero-jitter CSS clamp while tokens arrive; once the stream ends a final measurement decides whether the toggle is needed."
+          isStreaming={false}
+        />
+      </section>
     </div>
   );
 };
+
+/** Chat bubble: `streaming` avoids per-token re-truncation; `toggleProps` keeps the custom toggle accessible. */
+export function ChatMessage({ text, isStreaming }: { text: string; isStreaming: boolean }) {
+  return (
+    <Ellipsis
+      as="p"
+      className="chat-bubble"
+      maxLines={4}
+      expandable
+      streaming={isStreaming}
+      renderToggle={({ toggleProps, expanded }) => (
+        <button {...toggleProps} className="chat-toggle">
+          {expanded ? 'Show less' : 'Show full answer'}
+        </button>
+      )}
+    >
+      {text}
+    </Ellipsis>
+  );
+}
 
 export default App;

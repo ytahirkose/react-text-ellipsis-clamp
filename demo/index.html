@@ -400,6 +400,11 @@
       font-size: 0.86rem;
     }
 
+    .stream-bubble[data-truncated] {
+      -webkit-mask-image: linear-gradient(#000 60%, transparent);
+      mask-image: linear-gradient(#000 60%, transparent);
+    }
+
     .slider-row {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -414,8 +419,8 @@
       <div class="brand">
         <div class="brand-row">
           <h1>react-text-ellipsis-clamp</h1>
-          <span class="pill accent">v1.6.0</span>
-          <span class="pill ok">~3.9 KB gzipped · 0 deps</span>
+          <span class="pill accent">v1.7.0</span>
+          <span class="pill ok">~4.1 KB gzipped · 0 deps</span>
           <span class="pill" id="runtime-badge">Initializing...</span>
         </div>
         <p class="subtitle">
@@ -469,7 +474,53 @@
     }
 
     function mountReactApp(React, createRoot, Ellipsis) {
-      const { useState, useCallback, createElement: h } = React;
+      const { useState, useCallback, useEffect, createElement: h } = React;
+
+      const STREAM_TEXT = 'Sure! Here is a summary of the release: streaming answers stay on the zero-jitter CSS clamp while tokens arrive, overflow checks are coalesced to one animation frame, and a final measurement runs as soon as the stream ends so the Show more toggle appears exactly when it is needed. Custom toggles get accessible wiring via toggleProps, and data-truncated lets CSS add a fade only while the text is clipped.';
+
+      // LLM-style streaming demo: `streaming` + custom toggle via `toggleProps` + `data-truncated` fade.
+      function StreamingCard() {
+        const [shown, setShown] = useState(0);
+        const [running, setRunning] = useState(false);
+        useEffect(() => {
+          if (!running) return undefined;
+          const id = setInterval(() => {
+            setShown((n) => {
+              const next = Math.min(STREAM_TEXT.length, n + 6);
+              if (next >= STREAM_TEXT.length) setRunning(false);
+              return next;
+            });
+          }, 40);
+          return () => clearInterval(id);
+        }, [running]);
+        return h('section', { className: 'card' },
+          h('div', { className: 'card-title' },
+            h('span', null, 'LLM Streaming · toggleProps · data-truncated'),
+            h('button', {
+              type: 'button',
+              className: 'btn',
+              onClick: () => { setShown(0); setRunning(true); }
+            }, running ? 'Streaming…' : 'Stream answer')
+          ),
+          h(Ellipsis, {
+            className: 'stream-bubble',
+            maxLines: 3,
+            expandable: true,
+            streaming: running,
+            renderToggle: ({ toggleProps, expanded }) =>
+              h('button', Object.assign({}, toggleProps, { className: 'custom-toggle-btn' }),
+                expanded ? 'Collapse answer ↑' : 'Read full answer ↓')
+          }, STREAM_TEXT.slice(0, shown) || '…'),
+          h('pre', { className: 'code' },
+            '<Ellipsis maxLines={3} expandable streaming={isStreaming}\n' +
+            '  renderToggle={({ toggleProps, expanded }) => (\n' +
+            '    <button {...toggleProps}>{expanded ? "Collapse" : "Read full answer"}</button>\n' +
+            '  )}>\n  {answer}\n</Ellipsis>\n\n' +
+            '/* CSS: fade only while clipped */\n' +
+            '.stream-bubble[data-truncated] { mask-image: linear-gradient(#000 60%, transparent); }'
+          )
+        );
+      }
       runtimeBadge.textContent = 'Live React 19 + dist/index.mjs';
       runtimeBadge.className = 'pill ok';
 
@@ -790,6 +841,8 @@
                 )
               )
             ),
+
+            h(StreamingCard),
 
             // Generated JSX Code
             h('section', { className: 'card' },

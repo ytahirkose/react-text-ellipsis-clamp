@@ -1,0 +1,242 @@
+# react-text-ellipsis-clamp — full reference for LLMs and coding agents
+
+> Zero-dependency React component `<Ellipsis>` and headless hook `useTruncation` for multi-line
+> text clamping: CSS `line-clamp`, grapheme-safe middle/start truncation, accessible
+> "Show more / Show less" toggles, LLM token-streaming mode, and overflow detection.
+
+- Version: 1.7.0
+- Install: `npm install react-text-ellipsis-clamp`
+- Peer dependency: `react >= 16.14.0` (CI: React 18 and 19). Runtime dependencies: 0.
+- Formats: ESM (`dist/index.mjs`) + CJS (`dist/index.cjs`), types for both (`.d.ts` / `.d.cts`).
+- `"use client";` is the first statement of both bundles, so it can be imported from React Server
+  Component files (Next.js App Router) without a wrapper. Works with `renderToString` / streaming SSR.
+- Size: ~4.0 kB (ESM) / ~4.1 kB (CJS) gzipped. `sideEffects: false`.
+- Short index: `react-text-ellipsis-clamp/llms.txt`. This file: `react-text-ellipsis-clamp/llms-full.txt`.
+
+## Exports
+
+```ts
+import {
+  Ellipsis,                    // component
+  useTruncation,               // headless hook
+  type EllipsisMode,           // 'end' | 'middle' | 'start'
+  type EllipsisProps,          // EllipsisProps<T extends intrinsic tag = 'div'>
+  type EllipsisToggleRenderProps,
+  type UseTruncationOptions,
+  type UseTruncationResult
+} from 'react-text-ellipsis-clamp';
+```
+
+There is no default export. There are no other entry points besides `./llms.txt`,
+`./llms-full.txt` and `./package.json`.
+
+## Choosing an approach
+
+| Need | Use |
+| --- | --- |
+| Clamp a paragraph to N lines, any children (links, bold) | `<Ellipsis maxLines={N}>` (CSS clamp) |
+| Clamp + "Show more" button | `<Ellipsis maxLines={N} expandable>` |
+| "…text Show more" on the same last line | `<Ellipsis maxLines={N} expandable inlineToggle>` (plain text) |
+| File names, hashes, URLs: keep start and end | `<Ellipsis mode="middle" maxLines={1}>` (plain text) |
+| Paths / breadcrumbs: keep the tail | `<Ellipsis mode="start" maxLines={1}>` (plain text) |
+| Cut on whole words | add `wordBoundary` (plain text) |
+| Text is being streamed from an LLM | add `streaming={isStreaming}` |
+| You already clamp with Tailwind/CSS and only need "is it truncated?" | `useTruncation(ref)` |
+| Hover shows the full text | `tooltip` |
+
+"Plain text" means `children` is a string, a number, or an array of those (e.g. `{count} items`).
+If children contain elements, JS modes (`mode="middle" | "start"`, `wordBoundary`, `inlineToggle`)
+fall back to the CSS end clamp, the toggle moves below the block, and a development-only
+`console.warn` is logged. Markup is never flattened.
+
+## `<Ellipsis>` props
+
+All props are optional. Any other prop valid for the rendered tag (`className`, `onClick`,
+`aria-*`, `data-*`, `href` when `as="a"`, …) is forwarded to the clamped element.
+
+| Prop | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `maxLines` | `number` | `2` | Floored; `< 1` → `1`; `NaN`/`Infinity` → `2` |
+| `mode` | `'end' \| 'middle' \| 'start'` | `'end'` | `end` = CSS clamp; others = JS binary search |
+| `middleRatio` | `number` | `0.55` | Prefix share for `mode="middle"`, clamped to `0.1..0.9` |
+| `ellipsisText` | `string` | `'...'` | Used by JS truncation only; CSS clamp shows the browser `…` |
+| `wordBoundary` | `boolean` | `false` | Snap cuts to whitespace; in `mode="end"` switches to JS truncation |
+| `inlineToggle` | `boolean` | `false` | With `expandable`: toggle inside the last line |
+| `expandable` | `boolean` | `false` | Render a toggle when content overflows |
+| `expanded` | `boolean` | `undefined` | Controlled state; omit for uncontrolled |
+| `defaultExpanded` | `boolean` | `false` | Uncontrolled initial state |
+| `onExpandChange` | `(expanded: boolean) => void` | — | Fired on toggle (controlled + uncontrolled) |
+| `onTruncateChange` | `(isTruncated: boolean) => void` | — | Once per change; not for the initial `false`; StrictMode-safe |
+| `expandText` | `ReactNode` | `'Show more'` | Default toggle label (collapsed) |
+| `collapseText` | `ReactNode` | `'Show less'` | Default toggle label (expanded) |
+| `renderToggle` | `(p: EllipsisToggleRenderProps) => ReactNode` | — | Custom toggle; spread `p.toggleProps` on a `<button>` |
+| `alwaysShowToggle` | `boolean` | `false` | Show the toggle even when text fits |
+| `tooltip` | `boolean \| string` | `false` | `true`: `title` = full text while truncated & collapsed; string: always that `title` |
+| `title` | `string` | — | Explicit `title`, wins over `tooltip` |
+| `toggleClassName` | `string` | — | Class for the default toggle |
+| `toggleStyle` | `CSSProperties` | — | Merged over default toggle styles |
+| `streaming` | `boolean` | `false` | LLM streaming mode (see below) |
+| `as` | intrinsic tag (`'div'`, `'p'`, `'span'`, `'li'`, `'a'`, …) | `'div'` | Polymorphic element |
+| `ref` | `Ref<HTMLElement>` | — | Points at the clamped element; React 19 ref cleanups are forwarded |
+| `style` | `CSSProperties` | — | Merged after the clamp styles (your values win) |
+
+### `EllipsisToggleRenderProps`
+
+```ts
+type EllipsisToggleRenderProps = {
+  expanded: boolean;
+  toggle: () => void;
+  isTruncated: boolean;
+  toggleProps: {
+    type: 'button';
+    onClick: () => void;
+    'aria-expanded': boolean;
+    'aria-controls'?: string; // set for sibling toggles, omitted for inline toggles
+  };
+};
+```
+
+### Rendered DOM
+
+```html
+<!-- expandable, sibling toggle (default) -->
+<div id=":r0:" data-truncated="true" style="display:-webkit-box;-webkit-line-clamp:2;…">…text…</div>
+<button type="button" aria-expanded="false" aria-controls=":r0:">Show more</button>
+```
+
+- `data-truncated="true"` is present only while the collapsed content overflows. Use it for CSS
+  (fade masks, cursors) or in tests. You can override it by passing `data-truncated` yourself.
+- The sibling toggle is rendered after the element (React fragment), outside the clipped box.
+- With JS truncation the visible shortened string is `aria-hidden="true"` and the full text is in a
+  visually-hidden `<span data-ellipsis-full-text>`; screen readers read the full text, but
+  `element.textContent` contains both strings.
+- The auto `id` uses React 18+ `useId()`. On React 16.14/17 pass `id` yourself to get `aria-controls`.
+
+## `useTruncation(ref, options?)`
+
+```ts
+function useTruncation<T extends HTMLElement = HTMLElement>(
+  ref: { readonly current: T | null },
+  options?: {
+    maxLines?: number;       // only a re-measure trigger; the hook never styles the element
+    streaming?: boolean;     // default false; rAF-coalesced measurements
+    disabled?: boolean;      // default false; stop measuring/observing, keep last result
+    contentKey?: unknown;    // re-measure when this changes (usually the text)
+    onTruncateChange?: (isTruncated: boolean) => void;
+  }
+): { isTruncated: boolean; hasMeasured: boolean; measure: () => void };
+```
+
+- `isTruncated` = `scrollHeight > clientHeight + 1 || scrollWidth > clientWidth + 1`. You must clamp
+  the element yourself (CSS `line-clamp`, `text-overflow: ellipsis` + `white-space: nowrap`,
+  `max-height` + `overflow: hidden`, …).
+- Re-measures on `ResizeObserver` (falls back to the owner window's `resize`), on
+  `document.fonts` `loadingdone` (web fonts swapping in), and when `maxLines`, `contentKey`,
+  `streaming` or `disabled` change.
+- `hasMeasured` is `false` until the element has a non-zero box (e.g. inside `display: none`).
+- Call `measure()` after changes the observers cannot see (e.g. a CSS transition finished).
+
+## LLM / streaming behaviour
+
+With `streaming={true}`:
+- the component always uses the CSS clamp (even if `mode="middle"`, `wordBoundary` or
+  `inlineToggle` are set), so no per-token binary search, grapheme splitting or probe DOM work;
+- overflow reads are coalesced to at most one `requestAnimationFrame`, pending frames are
+  cancelled on unmount and when streaming ends;
+- when `streaming` flips to `false` a synchronous final measurement runs (and JS modes run once).
+
+Pass the live flag from your chat SDK (e.g. `status === 'streaming'`), not a constant `true`.
+
+## Recipes
+
+### Expandable description
+
+```tsx
+<Ellipsis as="p" maxLines={3} expandable tooltip>{description}</Ellipsis>
+```
+
+### Chat message from an LLM
+
+```tsx
+import { Ellipsis } from 'react-text-ellipsis-clamp';
+
+export function AssistantMessage({ text, isStreaming }: { text: string; isStreaming: boolean }) {
+  return (
+    <Ellipsis
+      as="div"
+      maxLines={6}
+      expandable
+      streaming={isStreaming}
+      renderToggle={({ toggleProps, expanded }) => (
+        <button {...toggleProps} className="text-sm underline">
+          {expanded ? 'Show less' : 'Show full answer'}
+        </button>
+      )}
+    >
+      {text}
+    </Ellipsis>
+  );
+}
+```
+
+If the message is rendered Markdown (elements as children), it is end-clamped with CSS and links
+stay clickable.
+
+### Agent tool-call log line / file path
+
+```tsx
+<Ellipsis mode="start" maxLines={1} tooltip>{'/workspace/packages/app/src/components/Button.tsx'}</Ellipsis>
+<Ellipsis mode="middle" maxLines={1} tooltip>{'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'}</Ellipsis>
+```
+
+### Fade instead of (or in addition to) the ellipsis
+
+```css
+.excerpt[data-truncated] {
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+```
+
+### Controlled, e.g. "expand all"
+
+```tsx
+const [open, setOpen] = useState(false);
+<Ellipsis maxLines={2} expandable expanded={open} onExpandChange={setOpen}>{text}</Ellipsis>
+```
+
+### Tailwind clamp + headless hook
+
+```tsx
+const ref = useRef<HTMLParagraphElement>(null);
+const { isTruncated } = useTruncation(ref, { contentKey: text });
+return (
+  <p ref={ref} className="line-clamp-2" title={isTruncated ? text : undefined}>
+    {text}
+  </p>
+);
+```
+
+### Testing (Jest / Vitest + jsdom)
+
+jsdom has no layout, so `scrollHeight`/`clientHeight` are `0` and nothing is truncated. Mock them:
+
+```ts
+Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 40 });
+Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 120 });
+// now <Ellipsis expandable> renders the "Show more" button and data-truncated="true"
+```
+
+## Pitfalls
+
+- Do not wrap the sibling toggle in your own `overflow: hidden` + `line-clamp` container.
+- `mode="middle" | "start"`, `wordBoundary`, `inlineToggle` need plain-text children.
+- For JS modes inside flex rows give the element room to shrink (`min-width: 0`, `flex: 1`) —
+  it measures its own width.
+- `ellipsisText` does not affect `mode="end"` without `wordBoundary`/`inlineToggle` (CSS draws `…`).
+- `tooltip` uses the native `title` attribute (not shown on touch devices).
+- `maxLines` on `useTruncation` does not apply any CSS.
+
+## Security
+
+Renders text through React and DOM text nodes only — no `innerHTML`, `dangerouslySetInnerHTML`,
+`eval`, network, storage or telemetry. See SECURITY.md.

@@ -2,14 +2,15 @@
 
 > Lightweight, zero-dependency React component and headless hook for CSS multiline `line-clamp`, grapheme-safe middle/start truncation, inline expand/collapse toggles, LLM streaming-safe updates, and `ResizeObserver` overflow detection.
 
-- Version: 1.6.0
-- Peer dependency: `react >= 16.14.0` (tested on React 19)
+- Version: 1.7.0
+- Peer dependency: `react >= 16.14.0` (CI-tested on React 18 and 19)
 - Runtime dependencies: 0
-- Bundle size: ~3.90 kB gzipped ESM (`dist/index.mjs`), ~3.99 kB gzipped CJS (`dist/index.cjs`)
+- Bundle size: ~4.0 kB gzipped ESM (`dist/index.mjs`), ~4.1 kB gzipped CJS (`dist/index.cjs`)
 - RSC directive: `"use client";` at byte 0 of both ESM and CJS bundles
 - License: MIT
 - Repo: https://github.com/ytahirkose/react-text-ellipsis-clamp
 - Demo: https://ytahirkose.github.io/react-text-ellipsis-clamp/
+- Full reference (props table, DOM output, recipes, testing, pitfalls): `react-text-ellipsis-clamp/llms-full.txt`
 
 ## Exports
 
@@ -39,13 +40,15 @@ import {
 - `onTruncateChange?: (isTruncated: boolean) => void` (StrictMode-safe effect)
 - `expandText?: React.ReactNode` (default: `'Show more'`)
 - `collapseText?: React.ReactNode` (default: `'Show less'`)
-- `renderToggle?: ({ expanded, toggle, isTruncated }) => React.ReactNode`
+- `renderToggle?: ({ expanded, toggle, isTruncated, toggleProps }) => React.ReactNode` (spread `toggleProps` on your `<button>` for `type`, `onClick`, `aria-expanded`, `aria-controls`)
 - `alwaysShowToggle?: boolean` (default: `false`)
 - `tooltip?: boolean | string` (default: `false`)
 - `toggleClassName?: string` / `toggleStyle?: React.CSSProperties`
 - `streaming?: boolean` (default: `false`; rAF-coalesced overflow checks, zero-jitter CSS clamp during active streaming, immediate final measurement on `true -> false`)
 - `as?: IntrinsicTagName` (default: `'div'`; polymorphic HTML element)
 - `ref?: React.Ref<HTMLElement>` (supports React 19 ref cleanup callbacks)
+
+The clamped element gets `data-truncated="true"` while collapsed content overflows (style hook, e.g. fade masks).
 
 Important: `mode="middle"`, `mode="start"`, `wordBoundary`, and `inlineToggle` require plain string/number children. Rich JSX children automatically fall back to CSS end clamp (sibling toggle below) with a dev warning so markup is never flattened.
 
@@ -70,7 +73,7 @@ function useTruncation<T extends HTMLElement = HTMLElement>(
 };
 ```
 
-- Uses `ResizeObserver` with `ownerDocument.defaultView` `resize` event fallback (iframe- and SSR-safe).
+- Uses `ResizeObserver` with `ownerDocument.defaultView` `resize` event fallback (iframe- and SSR-safe), and re-measures when `document.fonts` fires `loadingdone`.
 - Rebinds automatically when the ref element swaps (e.g. polymorphic tag changes).
 - Under `streaming: true`, coalesces layout reads to at most one `requestAnimationFrame`, cancels pending frames on unmount/exit, and ignores stale late callbacks via token guarding.
 
@@ -97,6 +100,20 @@ function useTruncation<T extends HTMLElement = HTMLElement>(
 ```tsx
 <Ellipsis as="p" maxLines={4} expandable streaming={isStreaming} tooltip>
   {streamedMarkdownOrText}
+</Ellipsis>
+```
+
+### Accessible Custom Toggle
+
+```tsx
+<Ellipsis
+  maxLines={4}
+  expandable
+  renderToggle={({ toggleProps, expanded }) => (
+    <button {...toggleProps} className="link">{expanded ? 'Show less' : 'Show full answer'}</button>
+  )}
+>
+  {answer}
 </Ellipsis>
 ```
 

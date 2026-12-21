@@ -2,37 +2,43 @@
 
 [![npm version](https://badge.fury.io/js/react-text-ellipsis-clamp.svg)](https://badge.fury.io/js/react-text-ellipsis-clamp)
 [![Live Demo](https://img.shields.io/badge/demo-live-6366f1)](https://ytahirkose.github.io/react-text-ellipsis-clamp/)
-[![CI](https://github.com/ytahirkose/react-text-ellipsis-clamp/workflows/CI/badge.svg)](https://github.com/ytahirkose/react-text-ellipsis-clamp/actions)
+[![CI](https://github.com/ytahirkose/react-text-ellipsis-clamp/actions/workflows/ci.yml/badge.svg)](https://github.com/ytahirkose/react-text-ellipsis-clamp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Ready-3178c6)](https://www.typescriptlang.org/)
 
-Lightweight (~3.9 kB gzipped), zero-dependency React component and headless `useTruncation` hook for CSS multiline `line-clamp`, grapheme-safe `mode="middle"` / `mode="start"` truncation, inline `"Show more"` toggles (`inlineToggle`), LLM streaming-safe updates (`streaming`), and `ResizeObserver` overflow detection.
+Lightweight (~4 kB gzipped), zero-dependency React component and headless `useTruncation` hook for CSS multiline `line-clamp`, grapheme-safe `mode="middle"` / `mode="start"` truncation, inline `"Show more"` toggles (`inlineToggle`), LLM streaming-safe updates (`streaming`), and `ResizeObserver` overflow detection.
 
-**[Live Demo →](https://ytahirkose.github.io/react-text-ellipsis-clamp/)** · **[Full Guide →](https://github.com/ytahirkose/react-text-ellipsis-clamp/blob/main/docs/GUIDE.md)** · **[llms.txt →](./llms.txt)**
+**[Live Demo →](https://ytahirkose.github.io/react-text-ellipsis-clamp/)** · **[Full Guide →](https://github.com/ytahirkose/react-text-ellipsis-clamp/blob/main/docs/GUIDE.md)** · **[llms.txt →](./llms.txt)** · **[llms-full.txt →](./llms-full.txt)**
 
 ## Why `react-text-ellipsis-clamp`?
 
 - **End, Middle & Start truncation** — CSS `line-clamp` plus binary-searched `mode="middle"` and `mode="start"` with cached `Intl.Segmenter` grapheme-safe slicing and optional `wordBoundary` snapping
 - **LLM streaming-safe mode (`streaming`)** — Coalesces overflow measurements via `requestAnimationFrame`, stays on zero-jitter CSS `line-clamp` while tokens stream, cancels pending frames on unmount/exit, and performs an immediate final measurement when streaming finishes
 - **Headless `useTruncation` hook** — Reuse `ResizeObserver` overflow detection, streaming rAF coalescing, and manual `measure()` in your own components
-- **Sibling or inline toggle** — Render outside `-webkit-line-clamp` (wired with `aria-controls`) or inline on the final line (`inlineToggle`)
-- **Smart overflow detection** — `ResizeObserver` hides toggles automatically whenever text fits, with iframe-safe `ownerDocument.defaultView` fallback
+- **Sibling or inline toggle** — Render outside `-webkit-line-clamp` (wired with `aria-controls`) or inline on the final line (`inlineToggle`); custom toggles get the same wiring via `renderToggle`'s `toggleProps`
+- **Styling hook** — `data-truncated="true"` on the element while collapsed content overflows (fade masks, cursors, tests)
+- **Smart overflow detection** — `ResizeObserver` hides toggles automatically whenever text fits, re-measures when web fonts finish loading, and ignores CSS transforms (scaled dialogs) when measuring
 - **Controlled & uncontrolled** — Supports `expanded`, `defaultExpanded`, `onExpandChange`, and `tooltip`
 - **React 16.14 – 19, RSC & SSR safe** — `"use client";` directive at byte 0, external `react/jsx-runtime`, React 19 ref cleanup forwarding, strict polymorphic `as` prop
 - **Accessible** — JS-truncated text keeps the full text available to screen readers (`[data-ellipsis-full-text]`) and binds sibling toggles with `aria-controls` + `aria-expanded`
 
-## Comparison vs `@re-dev/react-truncate`
+## Comparison
 
-| Feature | `react-text-ellipsis-clamp` | `@re-dev/react-truncate` |
-| --- | --- | --- |
-| Runtime dependencies | `0` | `0` |
-| CSS `line-clamp` fast path | Yes (default `mode="end"`) | No (canvas measurement) |
-| Middle & start truncation | Yes (`mode="middle" \| "start"`, `middleRatio`) | Middle (`MiddleTruncate`) |
-| LLM streaming-safe rAF mode | Yes (`streaming`) | No |
-| Headless overflow hook | Yes (`useTruncation`) | No |
-| Grapheme-safe emoji / ZWJ slicing | Yes (cached `Intl.Segmenter`) | Manual string slicing |
-| Built-in expandable toggle + `aria-controls` | Yes (sibling & inline) | Separate `ShowMore` component |
-| RSC `"use client";` banner | Yes (ESM & CJS byte 0) | Manual wrapper often needed |
+| | `react-text-ellipsis-clamp` | `@re-dev/react-truncate` | `react-lines-ellipsis` | `react-truncate-markup` | CSS `line-clamp` |
+| --- | --- | --- | --- | --- | --- |
+| Runtime dependencies | 0 | 0 | 0 | 4 | — |
+| Bundled TypeScript types | Yes | Yes | No | Yes | — |
+| End clamp | CSS (no JS work) | JS measurement | JS measurement | JS measurement | Yes |
+| Middle / start truncation | Both, multi-line | Middle | No | No | No |
+| Rich JSX children | End clamp only | — | `HTMLEllipsis` variant | Yes | Yes |
+| Built-in Show more/less + ARIA | Sibling or inline | `ShowMore` component | No | No | No |
+| LLM streaming mode | Yes | No | No | No | n/a |
+| Headless overflow hook | `useTruncation` | No | No | No | No |
+| `"use client"` banner (RSC) | Yes | — | — | — | n/a |
+
+Based on each package's npm metadata and docs (December 2026); "—" means not verified.
+Pick `react-truncate-markup` if you must truncate *inside* rich markup at an exact character; pick
+plain CSS if you never need a toggle, middle truncation or an "is truncated" signal.
 
 ## Install
 
@@ -71,6 +77,21 @@ export function AssistantMessage({ text, isStreaming }: { text: string; isStream
     </Ellipsis>
   );
 }
+```
+
+For a custom toggle, spread `toggleProps` to keep `aria-expanded` / `aria-controls`:
+
+```tsx
+<Ellipsis
+  maxLines={4}
+  expandable
+  streaming={isStreaming}
+  renderToggle={({ toggleProps, expanded }) => (
+    <button {...toggleProps}>{expanded ? 'Show less' : 'Show full answer'}</button>
+  )}
+>
+  {text}
+</Ellipsis>
 ```
 
 While `streaming={true}`, `<Ellipsis>` stays on zero-jitter CSS `line-clamp`, skips `Intl.Segmenter` and DOM probe allocations, and coalesces overflow checks to at most one `requestAnimationFrame`. When `streaming` turns `false`, pending frames are cancelled and a fresh final measurement runs immediately.
@@ -121,11 +142,17 @@ export function CustomClampedText({ text, streaming }: { text: string; streaming
 | `defaultExpanded` | `boolean` | `false` | Initial state in uncontrolled mode |
 | `onExpandChange` / `onTruncateChange` | callbacks | — | Expansion & overflow state callbacks (StrictMode-safe) |
 | `expandText` / `collapseText` | `React.ReactNode` | `'Show more'` / `'Show less'` | Toggle button labels |
-| `renderToggle` | `(props) => React.ReactNode` | — | Custom toggle renderer |
+| `renderToggle` | `(props) => React.ReactNode` | — | Custom toggle renderer; receives `{ expanded, toggle, isTruncated, toggleProps }` — spread `toggleProps` on your `<button>` |
 | `alwaysShowToggle` | `boolean` | `false` | Always render toggle even when text fits |
 | `tooltip` | `boolean \| string` | `false` | Native `title` tooltip when truncated |
 | `toggleClassName` / `toggleStyle` | `string` / `CSSProperties` | — | Toggle styling |
 | `as` | intrinsic tag name | `'div'` | Polymorphic HTML element |
+
+The clamped element carries `data-truncated="true"` while collapsed content overflows:
+
+```css
+.excerpt[data-truncated] { mask-image: linear-gradient(#000 60%, transparent); }
+```
 
 > `mode="middle"`, `mode="start"`, `wordBoundary` and `inlineToggle` truncate with JS and render plain text, so they need plain string children. Children containing elements fall back to the CSS end clamp (toggle below) with a dev warning. See the [guide](https://github.com/ytahirkose/react-text-ellipsis-clamp/blob/main/docs/GUIDE.md#7-rich-children-accessibility--js-vs-css-truncation).
 
@@ -134,6 +161,7 @@ See the **[Full Guide](https://github.com/ytahirkose/react-text-ellipsis-clamp/b
 ## AI & Agent Discoverability
 
 - [`llms.txt`](./llms.txt) (also exported at `react-text-ellipsis-clamp/llms.txt`)
+- [`llms-full.txt`](./llms-full.txt) — complete API, rendered DOM, recipes (chat UIs, agent logs), testing and pitfalls (exported at `react-text-ellipsis-clamp/llms-full.txt`)
 - [`AGENTS.md`](./AGENTS.md)
 - [`skills/react-text-ellipsis-clamp/SKILL.md`](./skills/react-text-ellipsis-clamp/SKILL.md)
 - [`SECURITY.md`](./SECURITY.md)
