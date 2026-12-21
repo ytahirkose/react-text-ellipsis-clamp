@@ -78,61 +78,132 @@ function warnRichChildren(): void {
   );
 }
 
+/**
+ * Truncation strategy.
+ * - `'end'`: CSS `line-clamp` (keeps rich children, zero JS truncation work).
+ * - `'middle'`: keeps a prefix and a suffix (`report-q4…final.pdf`); JS binary search, plain text only.
+ * - `'start'`: keeps the tail (`…/src/components/Button.tsx`); JS binary search, plain text only.
+ */
 export type EllipsisMode = 'end' | 'middle' | 'start';
 
+/** Arguments passed to {@link EllipsisProps.renderToggle}. */
 export type EllipsisToggleRenderProps = {
+  /** Current expanded state. */
   expanded: boolean;
+  /** Flip the expanded state (respects controlled `expanded` + `onExpandChange`). */
   toggle: () => void;
+  /** Whether the collapsed content overflows `maxLines`. */
   isTruncated: boolean;
+  /**
+   * Accessibility wiring for a custom toggle: spread it on your `<button>` to get `type`,
+   * `onClick`, `aria-expanded` and (for sibling toggles) `aria-controls` pointing at the text.
+   * @example renderToggle={({ toggleProps, expanded }) => <button {...toggleProps}>{expanded ? 'Less' : 'More'}</button>}
+   */
+  toggleProps: {
+    type: 'button';
+    onClick: () => void;
+    'aria-expanded': boolean;
+    'aria-controls'?: string;
+  };
 };
 
+/**
+ * Props for {@link Ellipsis}. `T` is the rendered intrinsic tag (`as`), so all of that element's
+ * native attributes (`onClick`, `href`, `aria-*`, `data-*`, …) are accepted and type-checked.
+ */
 export type EllipsisProps<T extends IntrinsicEl = 'div'> = {
-  /** Number of lines to display before truncating (default: 2) */
+  /**
+   * Number of lines to show before truncating. Floored; values `< 1` become `1`, non-finite → `2`.
+   * @default 2
+   */
   maxLines?: number;
-  /** Truncation strategy: end-clamp, binary-searched middle truncation, or start truncation (default: "end") */
+  /**
+   * Truncation strategy. `'middle'` / `'start'` need plain string/number children.
+   * @default 'end'
+   */
   mode?: EllipsisMode;
-  /** Ratio of preserved prefix vs suffix when mode="middle" (default: 0.55, clamped 0.1..0.9) */
+  /**
+   * Share of the kept characters placed before the ellipsis in `mode="middle"` (clamped `0.1..0.9`).
+   * @default 0.55
+   */
   middleRatio?: number;
-  /** Custom ellipsis string inserted during JS binary-search truncation (default: "...") */
+  /**
+   * Ellipsis string inserted by JS truncation (`mode="middle" | "start"`, `wordBoundary`,
+   * `inlineToggle`). The CSS clamp (`mode="end"`) always uses the browser's own `…`.
+   * @default '...'
+   */
   ellipsisText?: string;
-  /** Snap JS truncation cut boundaries to whitespace when available (default: false) */
+  /**
+   * Snap JS truncation cuts to whitespace when possible (falls back to grapheme cuts for unbroken
+   * words). In `mode="end"` this switches from the CSS clamp to JS truncation.
+   * @default false
+   */
   wordBoundary?: boolean;
-  /** Place expand/collapse toggle inline on the final clamped line instead of below the block (default: false) */
+  /**
+   * With `expandable`, render the toggle inline at the end of the last visible line
+   * (`"…text… Show more"`) instead of below the block. Uses JS truncation; plain text only.
+   * @default false
+   */
   inlineToggle?: boolean;
-  /** Whether to show an expand/collapse toggle button */
+  /**
+   * Render a "Show more" / "Show less" toggle. It is shown only when the text overflows (or before
+   * the first measurement, e.g. during SSR) unless `alwaysShowToggle` is set.
+   * @default false
+   */
   expandable?: boolean;
-  /** Controlled expanded state */
+  /** Controlled expanded state. Leave `undefined` for uncontrolled mode (`defaultExpanded`). */
   expanded?: boolean;
-  /** Initial expanded state for uncontrolled mode */
+  /**
+   * Initial expanded state in uncontrolled mode.
+   * @default false
+   */
   defaultExpanded?: boolean;
-  /** Callback fired when expanded state changes */
+  /** Called with the next expanded state when the toggle is activated (controlled and uncontrolled). */
   onExpandChange?: (expanded: boolean) => void;
-  /** Callback fired when text truncation state changes */
+  /** Called once per change of the overflow state (never for the initial `false`; StrictMode-safe). */
   onTruncateChange?: (isTruncated: boolean) => void;
-  /** Custom label for the expand button (default: "Show more") */
+  /**
+   * Label of the default toggle while collapsed.
+   * @default 'Show more'
+   */
   expandText?: React.ReactNode;
-  /** Custom label for the collapse button (default: "Show less") */
+  /**
+   * Label of the default toggle while expanded.
+   * @default 'Show less'
+   */
   collapseText?: React.ReactNode;
-  /** Custom toggle renderer */
+  /** Render your own toggle. Spread `toggleProps` on a `<button>` to keep it accessible. */
   renderToggle?: (props: EllipsisToggleRenderProps) => React.ReactNode;
-  /** Show toggle button even when text is not overflowing */
+  /**
+   * Show the toggle even when the text fits.
+   * @default false
+   */
   alwaysShowToggle?: boolean;
-  /** Show native browser title tooltip when truncated (or a custom string) */
+  /**
+   * `true`: native `title` with the full text while truncated and collapsed. A string: always use
+   * that string as `title`. An explicit `title` prop wins over both.
+   * @default false
+   */
   tooltip?: boolean | string;
-  /** Optional className for the default toggle button */
+  /** `className` for the default toggle button. */
   toggleClassName?: string;
-  /** Optional inline styles for the default toggle button */
+  /** Inline styles merged over the default toggle button styles. */
   toggleStyle?: React.CSSProperties;
   /**
-   * LLM streaming-safe mode (default: false).
-   * Coalesces overflow checks via `requestAnimationFrame`, uses zero-jitter CSS line-clamp during
-   * active streaming, and triggers a fresh final measurement when transitioning `true` -> `false`.
+   * LLM / token-streaming mode. While `true`, the component stays on the zero-jitter CSS clamp
+   * (even for JS modes), coalesces overflow checks to one `requestAnimationFrame`, and runs a
+   * fresh final measurement when it flips back to `false`.
+   * @default false
    */
   streaming?: boolean;
-  /** Optional native title attribute */
+  /** Native `title`; overrides `tooltip`. */
   title?: string;
-  /** HTML tag to render (default: "div") */
+  /**
+   * Intrinsic element to render.
+   * @default 'div'
+   */
   as?: T;
+  /** Content. Plain strings/numbers enable every mode; rich JSX is end-clamped with CSS. */
   children?: React.ReactNode;
 } & Omit<React.ComponentPropsWithoutRef<T>, 'children'>;
 
@@ -622,6 +693,17 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       expandable &&
       (alwaysShowToggle || (hasContent && (isExpanded || !effectiveHasMeasured || isTruncated)));
 
+    const toggleProps: EllipsisToggleRenderProps['toggleProps'] = {
+      type: 'button',
+      onClick: toggle,
+      'aria-expanded': isExpanded,
+      'aria-controls': effectiveInlineToggle ? undefined : contentId
+    };
+    const customToggle =
+      showToggle && renderToggle
+        ? renderToggle({ expanded: isExpanded, toggle, isTruncated, toggleProps })
+        : null;
+
     const toggleElement = showToggle
       ? renderToggle
         ? effectiveInlineToggle
@@ -630,17 +712,14 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
               ref={setToggleMeasureRef}
               style={{ display: 'inline', whiteSpace: 'nowrap' }}
             >
-              {renderToggle({ expanded: isExpanded, toggle, isTruncated })}
+              {customToggle}
             </span>
           )
-          : renderToggle({ expanded: isExpanded, toggle, isTruncated })
+          : customToggle
         : (
           <button
             ref={setToggleMeasureRef}
-            type="button"
-            onClick={toggle}
-            aria-expanded={isExpanded}
-            aria-controls={effectiveInlineToggle ? undefined : contentId}
+            {...toggleProps}
             className={toggleClassName}
             style={{
               ...BASE_TOGGLE_STYLE,
@@ -677,7 +756,14 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     );
 
     const content = (
-      <Tag ref={setRefs} id={contentId} style={clampStyle} title={resolvedTitle} {...rest}>
+      <Tag
+        ref={setRefs}
+        id={contentId}
+        style={clampStyle}
+        title={resolvedTitle}
+        data-truncated={isTruncated && !isExpanded ? 'true' : undefined}
+        {...rest}
+      >
         {renderedBody}
         {effectiveInlineToggle && toggleElement ? ' ' : null}
         {effectiveInlineToggle ? toggleElement : null}
@@ -699,4 +785,23 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
 EllipsisImpl.displayName = 'Ellipsis';
 
+/**
+ * Multi-line text clamp with optional expand/collapse toggle.
+ *
+ * - Default (`mode="end"`): pure CSS `line-clamp`; any children (links, `<strong>`, …) are kept.
+ * - `mode="middle" | "start"`, `wordBoundary`, `inlineToggle`: grapheme-safe JS binary search
+ *   against an off-screen probe (plain string/number children only).
+ * - `streaming`: safe for LLM token streams (rAF-coalesced, no per-token JS truncation).
+ *
+ * The rendered element gets `data-truncated="true"` while collapsed content overflows, and the
+ * forwarded `ref` points at it. Sibling toggles are rendered *after* the element (not inside the
+ * clipped box) and wired with `aria-expanded` / `aria-controls`.
+ *
+ * @example
+ * <Ellipsis as="p" maxLines={3} expandable tooltip>{description}</Ellipsis>
+ * @example
+ * <Ellipsis mode="middle" maxLines={1}>{fileName}</Ellipsis>
+ * @example
+ * <Ellipsis maxLines={4} expandable streaming={isStreaming}>{answerText}</Ellipsis>
+ */
 export const Ellipsis = EllipsisImpl as unknown as EllipsisComponent;

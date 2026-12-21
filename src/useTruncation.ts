@@ -64,35 +64,51 @@ function getRafHost(win: Window | null): {
   return typeof win?.requestAnimationFrame === 'function' ? win : globalThis;
 }
 
+/** Options for {@link useTruncation}. */
 export type UseTruncationOptions = {
-  /** Line-clamp value whose changes trigger a fresh measurement. */
+  /**
+   * The line-clamp value you apply to the element. The hook does not style the element; changes
+   * to this value only trigger a fresh measurement.
+   */
   maxLines?: number;
   /**
-   * LLM streaming-safe mode (default: false).
-   * Coalesces layout measurements via `requestAnimationFrame` while active, cancels pending frames
-   * on unmount or exit, and runs an immediate final measurement when transitioning `true` -> `false`.
+   * LLM streaming-safe mode. While active, measurements are coalesced to at most one
+   * `requestAnimationFrame`; pending frames are cancelled on unmount or exit, and a synchronous
+   * final measurement runs when this flips from `true` to `false`.
+   * @default false
    */
   streaming?: boolean;
-  /** Disable measurement and resize observation (default: false). */
+  /**
+   * Stop measuring and observing (the last result is kept).
+   * @default false
+   */
   disabled?: boolean;
-  /** Optional dependency value (e.g. text string or children) whose changes trigger re-measurement. */
+  /** Any value whose change should trigger a re-measure, typically the rendered text. */
   contentKey?: unknown;
-  /** Callback fired once per truncation state change (StrictMode-safe). */
+  /** Called once per change of `isTruncated` (never for the initial `false`; StrictMode-safe). */
   onTruncateChange?: (isTruncated: boolean) => void;
 };
 
+/** Result of {@link useTruncation}. */
 export type UseTruncationResult = {
-  /** Whether the observed element is currently overflowing its bounds. */
+  /** Whether the element's content overflows its box (`scrollHeight`/`scrollWidth` > client size + 1px). */
   isTruncated: boolean;
-  /** Whether at least one non-zero layout measurement has completed. */
+  /** `false` until a measurement with a non-zero box has run (e.g. while `display: none`). */
   hasMeasured: boolean;
-  /** Manually trigger a fresh overflow measurement. */
+  /** Measure again right now (e.g. after an animation the observers cannot see). */
   measure: () => void;
 };
 
 /**
- * Headless hook that detects element overflow using `ResizeObserver` (with window `resize`
- * fallback) and optional `requestAnimationFrame` coalescing for LLM streaming updates.
+ * Headless overflow detector for elements you clamp yourself (Tailwind `line-clamp-*`,
+ * `text-overflow: ellipsis`, `max-height`, …). Re-measures on `ResizeObserver` callbacks (window
+ * `resize` fallback), web-font loads, and `contentKey` / `maxLines` changes. SSR-safe.
+ *
+ * @param ref - Ref to the clamped element (any object with `current`).
+ * @example
+ * const ref = useRef<HTMLParagraphElement>(null);
+ * const { isTruncated } = useTruncation(ref, { contentKey: text });
+ * return <p ref={ref} className="line-clamp-2" title={isTruncated ? text : undefined}>{text}</p>;
  */
 export function useTruncation<T extends HTMLElement = HTMLElement>(
   ref: { readonly current: T | null },
