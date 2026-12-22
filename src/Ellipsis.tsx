@@ -44,6 +44,16 @@ const useReactId = (React as { useId?: () => string }).useId;
 const useSafeId: () => string | undefined =
   typeof useReactId === 'function' ? useReactId : () => undefined;
 
+// The visible shortened copy is decorative (screen readers get the full-text span). Making it
+// unselectable means a selection / copy of the element yields the full original text once.
+const SHORTENED_STYLE: React.CSSProperties = { userSelect: 'none', WebkitUserSelect: 'none' };
+
+// Inline-by-default tags. JS truncation needs a block box: inline boxes report zero client/scroll
+// sizes and are never observed by ResizeObserver, so they would never truncate.
+const INLINE_TAGS = new Set(
+  'a abbr b bdi bdo cite code data dfn em i kbd label mark q s samp small span strong sub sup time u var'.split(' ')
+);
+
 const VISUALLY_HIDDEN_STYLE: React.CSSProperties = {
   position: 'absolute',
   width: 1,
@@ -64,18 +74,16 @@ const PROBE_TEXT_PROPERTIES = (
   'font-feature-settings font-variation-settings font-optical-sizing font-size-adjust ' +
   'letter-spacing word-spacing line-height text-transform text-indent text-rendering ' +
   'tab-size word-break overflow-wrap line-break hyphens white-space direction unicode-bidi ' +
-  'writing-mode text-orientation'
+  'writing-mode text-orientation text-wrap-style hyphenate-character'
 ).split(' ');
 
-let warnedRich = false;
-function warnRichChildren(): void {
+const warned = new Set<string>();
+function devWarn(message: string): void {
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
     ?.env;
-  if (env?.NODE_ENV === 'production' || warnedRich) return;
-  warnedRich = true;
-  globalThis.console?.warn(
-    '[react-text-ellipsis-clamp] JS modes need plain string children; using CSS clamp.'
-  );
+  if (env?.NODE_ENV === 'production' || warned.has(message)) return;
+  warned.add(message);
+  globalThis.console?.warn(`[react-text-ellipsis-clamp] ${message}`);
 }
 
 /**
@@ -199,7 +207,9 @@ export type EllipsisProps<T extends IntrinsicEl = 'div'> = {
   /** Native `title`; overrides `tooltip`. */
   title?: string;
   /**
-   * Intrinsic element to render.
+   * Intrinsic element to render. In JS modes (`mode="middle" | "start"`, `wordBoundary`,
+   * `inlineToggle`) inline tags (`span`, `a`, `code`, …) are rendered with `display: block`
+   * because an inline box cannot be measured; pass `style={{ display: 'inline-block', width }}` to override.
    * @default 'div'
    */
   as?: T;
@@ -220,6 +230,56 @@ function extractTextContent(node: React.ReactNode): string {
     return extractTextContent(node.props.children);
   }
   return '';
+}
+
+let typeCounter = 0;
+const typeIds = new WeakMap<object, number>();
+function typeKey(type: unknown): string | number {
+  if (typeof type === 'string') return type;
+  if (typeof type === 'symbol') return type.toString();
+  const obj = type as object;
+  let id = typeIds.get(obj);
+  if (id === undefined) typeIds.set(obj, (id = ++typeCounter));
+  return id;
+}
+
+/**
+ * A string that changes whenever the rendered text or element structure of `node` may change, used
+ * only to decide when to re-measure (children are always rendered as given). Returns `null` when
+ * the tree cannot be summarised safely (component props holding objects/functions, portals,
+ * iterables); the caller then falls back to the `children` identity, i.e. re-measures every render.
+ */
+function contentKeyOf(node: React.ReactNode): string | null {
+  if (Array.isArray(node)) {
+    let out = '';
+    for (const child of node) {
+      const key = contentKeyOf(child);
+      if (key === null) return null;
+      out += `\u0000${key}`;
+    }
+    return out;
+  }
+  if (!React.isValidElement(node)) {
+    return node == null || typeof node === 'boolean' ? '' : isTextPrimitive(node) ? String(node) : null;
+  }
+  const { children, ...props } = node.props as Record<string, unknown>;
+  if (typeof node.type !== 'string') {
+    // Component props holding objects/functions (render props, configs) can change the output
+    // without changing their identity-free serialisation: give up.
+    for (const name in props) {
+      const value = props[name];
+      if (typeof value === 'function' || (value && typeof value === 'object')) return null;
+    }
+  }
+  let json: string;
+  try {
+    // Host elements: functions (event handlers) are dropped, style objects are compared by value.
+    json = JSON.stringify(props);
+  } catch {
+    return null;
+  }
+  const inner = contentKeyOf(children as React.ReactNode);
+  return inner === null ? null : `\u0001${typeKey(node.type)}${json}\u0002${inner}\u0003`;
 }
 
 function clampMiddleRatio(ratio: number): number {
@@ -363,7 +423,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     const effectiveInlineToggle = inlineToggle && usesMeasuredTruncation;
 
     if (!streaming && wantsMeasuredTruncation && !plainTextChildren) {
-      warnRichChildren();
+      devWarn('JS modes need plain string children; using CSS clamp.');
     }
 
     const hasContent = childArray ? childArray.some((child) => child !== '') : children !== '';
@@ -426,11 +486,19 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     const shouldMeasure =
       usesMeasuredTruncation || expandable || onTruncateChange !== undefined || tooltip === true;
 
+    // Re-measure when the content may have changed, not whenever `children` gets a new identity
+    // (arrays and element trees are re-created on every parent render, and each measurement forces
+    // a synchronous layout).
+    const contentKey = useMemo(() => {
+      const key = contentKeyOf(children);
+      return key === null ? children : key;
+    }, [children]);
+
     const hookTruncation = useTruncation(innerRef, {
       maxLines: normalizedMaxLines,
       streaming,
       disabled: !shouldMeasure || isExpanded || usesMeasuredTruncation || !hasContent,
-      contentKey: children
+      contentKey
     });
 
     const isTruncated = hasContent
@@ -476,6 +544,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
       const measure = () => {
         if (isZeroBox(el)) {
+          if (el.getClientRects().length) devWarn('JS modes need a block box (display: inline).');
           setHasMeasuredSize(false);
           return;
         }
@@ -510,14 +579,19 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
         const probe = doc.createElement('div');
         probe.setAttribute('aria-hidden', 'true');
+        // Hyphenation dictionaries and CJK line breaking depend on the content language, which the
+        // probe (mounted on <body>) would not otherwise inherit.
+        for (const attr of ['lang', 'dir']) {
+          const value = el.closest(`[${attr}]`)?.getAttribute(attr);
+          if (value) probe.setAttribute(attr, value);
+        }
         probe.style.cssText =
-          'display:block;position:absolute;visibility:hidden;pointer-events:none;z-index:-1;' +
+          'display:block;position:absolute;visibility:hidden;' +
           'top:-9999px;left:-9999px;box-sizing:border-box;padding:0;border:0;margin:0;' +
           'min-width:0;max-width:none;height:auto;max-height:none;overflow:visible;transform:none;' +
           `width:${contentWidth > 0 ? `${contentWidth}px` : 'auto'}`;
         for (const prop of PROBE_TEXT_PROPERTIES) {
-          const value =
-            typeof computed.getPropertyValue === 'function' ? computed.getPropertyValue(prop) : '';
+          const value = computed.getPropertyValue(prop);
           if (value) {
             probe.style.setProperty(prop, value);
           }
@@ -662,12 +736,18 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
     const Tag = as as React.ElementType;
 
+    const blockTag = INLINE_TAGS.has(as);
     const clampStyle = useMemo<React.CSSProperties | undefined>(() => {
+      if (usesMeasuredTruncation) {
+        // JS modes measure the element's own width: it needs a block box (inline tags), and
+        // `min-width: 0` lets flex/grid items shrink below the full text. User styles win.
+        const base: React.CSSProperties = { minWidth: 0 };
+        if (blockTag) base.display = 'block';
+        if (!isExpanded && hasMeasuredSize) base.overflow = 'hidden';
+        return { ...base, ...style };
+      }
       if (isExpanded) {
         return style;
-      }
-      if (usesMeasuredTruncation) {
-        return hasMeasuredSize ? { overflow: 'hidden', ...style } : style;
       }
       return {
         display: '-webkit-box',
@@ -678,7 +758,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         textOverflow: 'ellipsis',
         ...style
       };
-    }, [isExpanded, usesMeasuredTruncation, hasMeasuredSize, normalizedMaxLines, style]);
+    }, [isExpanded, usesMeasuredTruncation, hasMeasuredSize, normalizedMaxLines, style, blockTag]);
 
     const resolvedTitle =
       title ??
@@ -746,7 +826,9 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     // visually-hidden copy and hide the shortened string from screen readers.
     const renderedBody = showsTruncatedString ? (
       <>
-        <span aria-hidden="true">{truncatedText}</span>
+        <span aria-hidden="true" style={SHORTENED_STYLE}>
+          {truncatedText}
+        </span>
         <span data-ellipsis-full-text="" style={VISUALLY_HIDDEN_STYLE}>
           {plainText}
         </span>
@@ -762,6 +844,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         style={clampStyle}
         title={resolvedTitle}
         data-truncated={isTruncated && !isExpanded ? 'true' : undefined}
+        data-expanded={isExpanded ? 'true' : undefined}
         {...rest}
       >
         {renderedBody}
@@ -793,8 +876,9 @@ EllipsisImpl.displayName = 'Ellipsis';
  *   against an off-screen probe (plain string/number children only).
  * - `streaming`: safe for LLM token streams (rAF-coalesced, no per-token JS truncation).
  *
- * The rendered element gets `data-truncated="true"` while collapsed content overflows, and the
- * forwarded `ref` points at it. Sibling toggles are rendered *after* the element (not inside the
+ * The rendered element gets `data-truncated="true"` while collapsed content overflows (measured only
+ * when `expandable`, `tooltip` or `onTruncateChange` is set, or in a JS mode) and
+ * `data-expanded="true"` while expanded. The forwarded `ref` points at it. Sibling toggles are rendered *after* the element (not inside the
  * clipped box) and wired with `aria-expanded` / `aria-controls`.
  *
  * @example

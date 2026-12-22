@@ -41,7 +41,10 @@ export default defineConfig([
       file: 'dist/index.cjs',
       format: 'cjs',
       sourcemap: devMode,
-      exports: 'named'
+      exports: 'named',
+      // `import * as React` only reads named members (createElement, hooks, useId); React's CJS
+      // exports object already is that namespace, so skip Rollup's namespace-copy helper.
+      interop: 'esModule'
     },
     external,
     plugins: [

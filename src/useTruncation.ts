@@ -16,14 +16,35 @@ export const isZeroBox = (el: HTMLElement): boolean =>
 export const isOverflowing = (el: HTMLElement): boolean =>
   el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
 
+function getRafHost(win: Window | null): {
+  requestAnimationFrame?: Window['requestAnimationFrame'];
+  cancelAnimationFrame?: Window['cancelAnimationFrame'];
+} {
+  return typeof win?.requestAnimationFrame === 'function' ? win : globalThis;
+}
+
 /**
  * @internal Observe element resizes (window `resize` fallback when `ResizeObserver` is absent) and
  * web-font loads: a font swap changes text metrics without necessarily resizing a clamped box, so
- * `ResizeObserver` alone would leave a stale measurement.
+ * `ResizeObserver` alone would leave a stale measurement. Font events are coalesced to one
+ * `requestAnimationFrame` (every mounted instance listens, and fonts often load in bursts).
  */
 export function observeResize(el: HTMLElement, onResize: () => void): () => void {
   const fonts = (el.ownerDocument as { fonts?: EventTarget } | null)?.fonts;
-  const onFonts = () => onResize();
+  const win = getOwnerWindow(el);
+  const host = getRafHost(win);
+  let frame = 0;
+  const onFonts = () => {
+    if (frame) return;
+    if (typeof host.requestAnimationFrame !== 'function') {
+      onResize();
+      return;
+    }
+    frame = host.requestAnimationFrame(() => {
+      frame = 0;
+      onResize();
+    });
+  };
   fonts?.addEventListener?.('loadingdone', onFonts);
   let stop: (() => void) | undefined;
   if (typeof ResizeObserver !== 'undefined') {
@@ -31,13 +52,14 @@ export function observeResize(el: HTMLElement, onResize: () => void): () => void
     observer.observe(el);
     stop = () => observer.disconnect();
   } else {
-    const win = getOwnerWindow(el);
     win?.addEventListener('resize', onResize);
     stop = () => win?.removeEventListener('resize', onResize);
   }
   return () => {
     stop();
     fonts?.removeEventListener?.('loadingdone', onFonts);
+    if (frame) host.cancelAnimationFrame?.(frame);
+    frame = 0;
   };
 }
 
@@ -55,13 +77,6 @@ export function useTruncateReporter(
       cbRef.current?.(isTruncated);
     }
   }, [isTruncated]);
-}
-
-function getRafHost(win: Window | null): {
-  requestAnimationFrame?: Window['requestAnimationFrame'];
-  cancelAnimationFrame?: Window['cancelAnimationFrame'];
-} {
-  return typeof win?.requestAnimationFrame === 'function' ? win : globalThis;
 }
 
 /** Options for {@link useTruncation}. */

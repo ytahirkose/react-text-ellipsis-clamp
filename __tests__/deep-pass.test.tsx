@@ -68,6 +68,15 @@ function fakeFontFaceSet(): { fonts: EventTarget; restore: Restore } {
   };
 }
 
+
+/** Font-load re-measurement is coalesced to one frame; run frames synchronously in these tests. */
+function syncRaf(): void {
+  jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+}
+
 const visibleText = (el: HTMLElement): string =>
   el.querySelector('[aria-hidden="true"]')?.textContent ?? el.textContent ?? '';
 
@@ -121,6 +130,7 @@ describe('deep-pass regressions', () => {
   });
 
   it('re-measures JS truncation when web fonts finish loading', () => {
+    syncRaf();
     const container = { width: 240 };
     const restore = mockLayout(container);
     const fontSet = fakeFontFaceSet();
@@ -150,6 +160,7 @@ describe('deep-pass regressions', () => {
   });
 
   it('useTruncation re-checks overflow when web fonts finish loading', () => {
+    syncRaf();
     const fontSet = fakeFontFaceSet();
     const ro = fakeResizeObserver();
     let scrollHeight = 20;
