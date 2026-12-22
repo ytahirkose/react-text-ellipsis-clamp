@@ -5,7 +5,11 @@ import { nodeResolve } from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 
 const devMode = process.env.NODE_ENV === 'development';
-const external = ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'];
+const external = ['react', 'react-dom'];
+// Classic `React.createElement` output: React 16.14/17 have no `exports` map, so a bare
+// `react/jsx-runtime` import cannot be resolved by Node ESM or webpack `.mjs` (facebook/react#20235).
+// scripts/verify-dist.mjs fails the build if a jsx-runtime import ever comes back.
+const jsx = 'react';
 
 export default defineConfig([
   // ESM build + declarations
@@ -22,6 +26,7 @@ export default defineConfig([
       commonjs(),
       typescript({
         tsconfig: './tsconfig.json',
+        jsx,
         declaration: true,
         declarationDir: 'dist',
         exclude: ['**/*.test.*', '**/__tests__/**']
@@ -44,6 +49,7 @@ export default defineConfig([
       commonjs(),
       typescript({
         tsconfig: './tsconfig.json',
+        jsx,
         declaration: false,
         exclude: ['**/*.test.*', '**/__tests__/**']
       }),

@@ -77,14 +77,15 @@
     "typescript-eslint": "^8.46.0"
   },
   "scripts": {
-    "build": "rollup -c && node scripts/emit-cts-types.mjs",
-    "build:dev": "rollup -c --environment NODE_ENV:development && node scripts/emit-cts-types.mjs",
+    "build": "rollup -c && node scripts/emit-cts-types.mjs && node scripts/verify-dist.mjs",
+    "build:dev": "rollup -c --environment NODE_ENV:development && node scripts/emit-cts-types.mjs && node scripts/verify-dist.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src __tests__",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "size:check": "node scripts/check-size.mjs",
+    "smoke:react": "node scripts/smoke-react.mjs",
     "prepublishOnly": "npm run typecheck && npm run lint && npm run test && npm run build",
     "size": "npm run build && npm run size:check"
   },
