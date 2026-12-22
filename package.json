@@ -120,5 +120,10 @@
     "read-more",
     "headless",
     "chat-ui"
-  ]
+  ],
+  "overrides": {
+    "parse5": "^8.1.1",
+    "glob": "^14.0.9",
+    "minimatch@>=7 <=11.0.7": "^11.0.8"
+  }
 }

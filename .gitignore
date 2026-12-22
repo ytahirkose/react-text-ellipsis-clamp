@@ -45,7 +45,6 @@ coverage/
 *.tmp
 *.temp
 
-# Package manager
-package-lock.json
+# Package manager (package-lock.json is committed; CI uses npm ci)
 yarn.lock
 pnpm-lock.yaml
