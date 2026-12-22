@@ -44,9 +44,10 @@
 - `examples/basic-usage.html` now loads the built package. It used to contain a stale hand-written copy
   of the component.
 - CI: Node 18 + 24 consumer smoke job (React 16.14, 17, 18, 19); publint and attw; `npm ci` with a
-  committed lockfile; actions pinned by SHA; the release workflow runs the checks first. The development
-  test suite needs Node >= 20 (the patched jsdom parser `parse5@8` is ESM-only); the published package
-  still supports Node >= 18.
+  committed lockfile; actions pinned by SHA; the release workflow runs the checks first. Development
+  (tests and build) needs Node >= 20: the patched jsdom parser `parse5@8` is ESM-only, and the build's
+  `serialize-javascript` (via the terser plugin, since 1.7.0) needs the global `crypto`. The published
+  package still supports Node >= 18, which the smoke job verifies.
 - Dev-dependency advisories (parse5, glob, minimatch) fixed with `overrides` (`npm audit`: 0).
 - Bundles: ~4.49 kB ESM / ~4.48 kB CJS gzipped (budget 4.5 kB), up from 4.01 / 4.10 kB.
 
