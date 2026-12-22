@@ -52,7 +52,7 @@ try {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'smoke', private: true }));
     writeFileSync(join(dir, 'esm.mjs'), esm);
     writeFileSync(join(dir, 'cjs.cjs'), cjs);
-    run(['install', '--no-audit', '--no-fund', '--silent', tarball, `react@${version}`, `react-dom@${version}`], dir);
+    run(['install', '--ignore-scripts', '--no-audit', '--no-fund', '--silent', tarball, `react@${version}`, `react-dom@${version}`], dir);
     for (const file of ['esm.mjs', 'cjs.cjs']) {
       try {
         const out = execFileSync(process.execPath, [file], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });

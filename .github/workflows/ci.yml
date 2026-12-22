@@ -17,34 +17,39 @@ jobs:
   test:
     name: Node ${{ matrix.node-version }} / React ${{ matrix.react }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     strategy:
       fail-fast: false
       matrix:
-        node-version: [20, 22, 24]
+        # Supported Node.js lines (Dec 2026): 22 and 24 (maintenance LTS), 26 (active LTS).
+        node-version: [22, 24, 26]
         react: [19]
         include:
-          - node-version: 22
+          - node-version: 24
             react: 18
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
     - name: Setup Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ matrix.node-version }}
         cache: npm
 
+    # No dependency needs its install script (only @parcel/watcher via Jest and the optional fsevents).
     - name: Install dependencies
-      run: npm ci
+      run: npm ci --ignore-scripts
 
     - name: Use React ${{ matrix.react }}
       if: matrix.react != 19
-      run: npm install --no-save react@${{ matrix.react }} react-dom@${{ matrix.react }}
+      env:
+        REACT_VERSION: ${{ matrix.react }}
+      run: npm install --no-save --ignore-scripts "react@${REACT_VERSION}" "react-dom@${REACT_VERSION}"
 
     - name: Run type checking
       run: npm run typecheck
@@ -72,39 +77,41 @@ jobs:
 
   # The published package claims `engines.node >= 18` and `react >= 16.14.0`. This job builds with
   # Node 24, then installs the packed tarball into fresh projects and imports (ESM + CJS) and
-  # server-renders it with React 16.14, 17, 18 and 19 on the oldest and newest supported Node.
+  # server-renders it with React 16.14, 17, 18 and 19 on the oldest declared Node and current LTS lines.
   # (Development tooling needs Node >= 20: the current Rollup/terser stack uses the global `crypto`,
   # and the patched jsdom parser `parse5@8` is ESM-only.)
   consumer-smoke:
     name: Consumer smoke / Node ${{ matrix.node-version }} / React 16.14–19
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     strategy:
       fail-fast: false
       matrix:
-        node-version: [18, 24]
+        node-version: [18, 24, 26]
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
     - name: Setup Node.js 24 (build)
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
         cache: npm
 
     - name: Install dependencies and build
       run: |
-        npm ci
+        npm ci --ignore-scripts
         npm run build
 
     - name: Setup Node.js ${{ matrix.node-version }} (consumer)
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ matrix.node-version }}
+        package-manager-cache: false
 
     - name: Smoke test packed tarball on React 16.14.0, 17.0.2, 18, 19
       run: |
