@@ -533,7 +533,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
       const measure = () => {
         if (isZeroBox(el)) {
-          if (el.getClientRects().length) devWarn('JS modes need a block box.');
+          if (el.getClientRects?.().length) devWarn('JS modes need a block box.');
           setHasMeasuredSize(false);
           return;
         }
