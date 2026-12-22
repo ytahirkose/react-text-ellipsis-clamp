@@ -251,7 +251,7 @@ end-clamped with CSS and links stay clickable.
 
 - JS truncation measures the element's own width (`getBoundingClientRect()`, falling back to
   `offsetWidth` when they disagree, so CSS transforms such as `scale()` are ignored) against an
-  off-screen probe that copies the element's typography and its nearest `lang` / `dir`. Hyphenation
+  off-screen probe that copies the element's typography (including `direction`) and its nearest `lang`. Hyphenation
   and CJK line breaking match the real element.
 - Inline tags (`as="span"`, `a`, `code`, …) render with `display: block` in JS modes, because an inline
   box has no measurable width. Use `style={{ display: 'inline-block', width: 240 }}` to keep it inline.

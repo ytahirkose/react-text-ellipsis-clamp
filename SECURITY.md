@@ -24,7 +24,7 @@ We aim to acknowledge reports within 72 hours and provide a remediation plan or 
 ## Security Model
 
 - **Zero runtime dependencies:** Only `react` (`>=16.14.0`) is required as a peer dependency; no third-party network, storage, or parsing packages are bundled.
-- **No HTML injection:** `<Ellipsis>` renders React nodes and text nodes only (`textContent` / `textNode.data` in the temporary measurement probe; the probe copies only the `lang`/`dir` attribute values of an ancestor). It never uses `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or `new Function`.
+- **No HTML injection:** `<Ellipsis>` renders React nodes and text nodes only (`textContent` / `textNode.data` in the temporary measurement probe; the probe copies only the `lang` attribute value of an ancestor). It never uses `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or `new Function`.
 - **Safe attributes:** Native `title` tooltips are passed as standard React props and escaped by React. Cloned inline toggle probes strip root `id` attributes and are always removed inside a `finally` block.
 - **No network or storage access:** The library performs no HTTP requests, telemetry, cookies, `localStorage`, or filesystem operations.
 - **No Node-only globals:** Published declarations and bundles rely exclusively on standard browser/DOM and React APIs (with safe SSR guards).

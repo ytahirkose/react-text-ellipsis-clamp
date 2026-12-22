@@ -274,7 +274,8 @@ function contentKeyOf(node: React.ReactNode): string | null {
   let json: string;
   try {
     // Host elements: functions (event handlers) are dropped, style objects are compared by value.
-    json = JSON.stringify(props);
+    // React 19 passes `ref` as a prop; a ref object may hold a DOM node, so leave it out.
+    json = JSON.stringify(props, (name, value) => (name === 'ref' ? undefined : value));
   } catch {
     return null;
   }
@@ -544,7 +545,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
       const measure = () => {
         if (isZeroBox(el)) {
-          if (el.getClientRects().length) devWarn('JS modes need a block box (display: inline).');
+          if (el.getClientRects().length) devWarn('JS modes need a block box.');
           setHasMeasuredSize(false);
           return;
         }
@@ -580,11 +581,10 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         const probe = doc.createElement('div');
         probe.setAttribute('aria-hidden', 'true');
         // Hyphenation dictionaries and CJK line breaking depend on the content language, which the
-        // probe (mounted on <body>) would not otherwise inherit.
-        for (const attr of ['lang', 'dir']) {
-          const value = el.closest(`[${attr}]`)?.getAttribute(attr);
-          if (value) probe.setAttribute(attr, value);
-        }
+        // probe (mounted on <body>) would not otherwise inherit. (`dir` needs no copy: the computed
+        // `direction` / `unicode-bidi` are copied below and inline styles override the attribute.)
+        const lang = el.closest('[lang]')?.getAttribute('lang');
+        if (lang) probe.lang = lang;
         probe.style.cssText =
           'display:block;position:absolute;visibility:hidden;' +
           'top:-9999px;left:-9999px;box-sizing:border-box;padding:0;border:0;margin:0;' +

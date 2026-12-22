@@ -15,7 +15,7 @@
 - **Copy / paste of JS-truncated text** returned the shortened and the full string glued together. The
   visible shortened copy is now `user-select: none`, so a selection copies the full text exactly once.
   Screen-reader output is unchanged.
-- **Language-aware measurement:** the off-screen probe now copies the nearest `lang` / `dir` (plus
+- **Language-aware measurement:** the off-screen probe now copies the nearest `lang` (direction was already copied as computed style; plus
   `text-wrap-style` and `hyphenate-character`). With `hyphens: auto` in a `lang="de"` block on an English page,
   `mode="start"` kept 28 of 53 fitting characters.
 - **Performance:** array / element children (`{n} items`, Markdown trees) were re-measured with a forced
@@ -48,7 +48,7 @@
   test suite needs Node >= 20 (the patched jsdom parser `parse5@8` is ESM-only); the published package
   still supports Node >= 18.
 - Dev-dependency advisories (parse5, glob, minimatch) fixed with `overrides` (`npm audit`: 0).
-- Bundles: ~4.50 kB ESM / ~4.48 kB CJS gzipped (budget 4.5 kB), up from 4.01 / 4.10 kB.
+- Bundles: ~4.49 kB ESM / ~4.48 kB CJS gzipped (budget 4.5 kB), up from 4.01 / 4.10 kB.
 
 ## [1.7.0] - 2026-12-21
 

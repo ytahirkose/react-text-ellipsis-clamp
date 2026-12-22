@@ -229,7 +229,7 @@ describe('B4: copying JS-truncated text', () => {
 });
 
 describe('B5: measurement probe inherits language and direction', () => {
-  it('copies the nearest lang and dir onto the probe', () => {
+  it('copies the nearest lang and the computed direction onto the probe', () => {
     const restore = mockLayout({ width: 160 });
     const probes: HTMLElement[] = [];
     const append = document.body.appendChild.bind(document.body);
@@ -241,15 +241,16 @@ describe('B5: measurement probe inherits language and direction', () => {
     });
     try {
       render(
-        <div lang="de" dir="rtl">
-          <Ellipsis mode="start" maxLines={1}>
+        <div lang="de">
+          <Ellipsis mode="start" maxLines={1} style={{ direction: 'rtl' }}>
             {sentence}
           </Ellipsis>
         </div>
       );
       expect(probes.length).toBeGreaterThan(0);
       expect(probes[0].lang).toBe('de');
-      expect(probes[0].dir).toBe('rtl');
+      // Direction travels as the computed `direction` style (inline style beats a dir attribute).
+      expect(probes[0].style.direction).toBe('rtl');
     } finally {
       restore();
     }
@@ -394,6 +395,28 @@ describe('B6: no forced layout on identical re-renders with non-string children'
         </Ellipsis>
       );
       expect(counter.reads()).toBeGreaterThan(before);
+    } finally {
+      counter.restore();
+    }
+  });
+
+  it('ignores ref props on host children (React 19 passes ref as a prop)', () => {
+    const counter = countScrollHeightReads();
+    const ref = React.createRef<HTMLSpanElement>();
+    try {
+      const { rerender } = render(
+        <Ellipsis maxLines={2} expandable>
+          <span ref={ref}>text</span>
+        </Ellipsis>
+      );
+      expect(ref.current).not.toBeNull();
+      const before = counter.reads();
+      rerender(
+        <Ellipsis maxLines={2} expandable>
+          <span ref={ref}>text</span>
+        </Ellipsis>
+      );
+      expect(counter.reads()).toBe(before);
     } finally {
       counter.restore();
     }
