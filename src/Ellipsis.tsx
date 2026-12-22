@@ -51,7 +51,8 @@ const SHORTENED_STYLE: React.CSSProperties = { userSelect: 'none', WebkitUserSel
 // Inline-by-default tags. JS truncation needs a block box: inline boxes report zero client/scroll
 // sizes and are never observed by ResizeObserver, so they would never truncate.
 const INLINE_TAGS = new Set(
-  'a abbr b bdi bdo cite code data dfn em i kbd label mark q s samp small span strong sub sup time u var'.split(' ')
+  ('a abbr b bdi bdo big cite code data del dfn em font i ins kbd label mark nobr output q ruby s ' +
+    'samp small span strong sub sup time tt u var').split(' ')
 );
 
 const VISUALLY_HIDDEN_STYLE: React.CSSProperties = {
@@ -77,11 +78,17 @@ const PROBE_TEXT_PROPERTIES = (
   'writing-mode text-orientation text-wrap-style hyphenate-character'
 ).split(' ');
 
+declare const process: { env: { NODE_ENV?: string } };
+
 const warned = new Set<string>();
 function devWarn(message: string): void {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
-    ?.env;
-  if (env?.NODE_ENV === 'production' || warned.has(message)) return;
+  // Literal `process.env.NODE_ENV` so bundlers can replace it; without a `process` shim (browser
+  // builds that do not define it) the ReferenceError keeps the warning silent.
+  try {
+    if (process.env.NODE_ENV === 'production' || warned.has(message)) return;
+  } catch {
+    return;
+  }
   warned.add(message);
   globalThis.console?.warn(`[react-text-ellipsis-clamp] ${message}`);
 }
@@ -232,55 +239,35 @@ function extractTextContent(node: React.ReactNode): string {
   return '';
 }
 
-let typeCounter = 0;
-const typeIds = new WeakMap<object, number>();
-function typeKey(type: unknown): string | number {
-  if (typeof type === 'string') return type;
-  if (typeof type === 'symbol') return type.toString();
-  const obj = type as object;
-  let id = typeIds.get(obj);
-  if (id === undefined) typeIds.set(obj, (id = ++typeCounter));
-  return id;
+function signature(node: React.ReactNode): unknown {
+  if (Array.isArray(node)) return node.map(signature);
+  if (!React.isValidElement(node)) {
+    if (node == null || typeof node === 'boolean') return '';
+    if (isTextPrimitive(node)) return String(node);
+    throw node; // portals, iterables, promises, …
+  }
+  // Components (function/class, memo, forwardRef, lazy, context) can render different text with
+  // identical props (context, stores, module state), so only host elements and fragments are
+  // compared by value.
+  if (typeof node.type !== 'string' && node.type !== React.Fragment) throw node;
+  const { children, ...props } = node.props as Record<string, unknown>;
+  return [node.type === React.Fragment ? 0 : node.type, props, signature(children as React.ReactNode)];
 }
 
 /**
- * A string that changes whenever the rendered text or element structure of `node` may change, used
- * only to decide when to re-measure (children are always rendered as given). Returns `null` when
- * the tree cannot be summarised safely (component props holding objects/functions, portals,
- * iterables); the caller then falls back to the `children` identity, i.e. re-measures every render.
+ * A string that changes whenever the rendered text or host-element structure of `node` may change,
+ * used only to decide when to re-measure (children are always rendered as given). `null` when the
+ * tree contains anything else (components, portals, …): the caller then falls back to the
+ * `children` identity, i.e. re-measures on every render. Built with JSON so text can never collide
+ * with the structure; functions (event handlers) and React 19 `ref` props are left out, style
+ * objects are compared by value.
  */
 function contentKeyOf(node: React.ReactNode): string | null {
-  if (Array.isArray(node)) {
-    let out = '';
-    for (const child of node) {
-      const key = contentKeyOf(child);
-      if (key === null) return null;
-      out += `\u0000${key}`;
-    }
-    return out;
-  }
-  if (!React.isValidElement(node)) {
-    return node == null || typeof node === 'boolean' ? '' : isTextPrimitive(node) ? String(node) : null;
-  }
-  const { children, ...props } = node.props as Record<string, unknown>;
-  if (typeof node.type !== 'string') {
-    // Component props holding objects/functions (render props, configs) can change the output
-    // without changing their identity-free serialisation: give up.
-    for (const name in props) {
-      const value = props[name];
-      if (typeof value === 'function' || (value && typeof value === 'object')) return null;
-    }
-  }
-  let json: string;
   try {
-    // Host elements: functions (event handlers) are dropped, style objects are compared by value.
-    // React 19 passes `ref` as a prop; a ref object may hold a DOM node, so leave it out.
-    json = JSON.stringify(props, (name, value) => (name === 'ref' ? undefined : value));
+    return JSON.stringify(signature(node), (name, value) => (name === 'ref' ? undefined : value));
   } catch {
     return null;
   }
-  const inner = contentKeyOf(children as React.ReactNode);
-  return inner === null ? null : `\u0001${typeKey(node.type)}${json}\u0002${inner}\u0003`;
 }
 
 function clampMiddleRatio(ratio: number): number {
@@ -490,15 +477,16 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     // Re-measure when the content may have changed, not whenever `children` gets a new identity
     // (arrays and element trees are re-created on every parent render, and each measurement forces
     // a synchronous layout).
-    const contentKey = useMemo(() => {
-      const key = contentKeyOf(children);
-      return key === null ? children : key;
-    }, [children]);
+    const hookEnabled = shouldMeasure && !isExpanded && !usesMeasuredTruncation && hasContent;
+    const contentKey = useMemo(
+      () => (hookEnabled ? (contentKeyOf(children) ?? children) : undefined),
+      [hookEnabled, children]
+    );
 
     const hookTruncation = useTruncation(innerRef, {
       maxLines: normalizedMaxLines,
       streaming,
-      disabled: !shouldMeasure || isExpanded || usesMeasuredTruncation || !hasContent,
+      disabled: !hookEnabled,
       contentKey
     });
 
@@ -583,15 +571,16 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         // Hyphenation dictionaries and CJK line breaking depend on the content language, which the
         // probe (mounted on <body>) would not otherwise inherit. (`dir` needs no copy: the computed
         // `direction` / `unicode-bidi` are copied below and inline styles override the attribute.)
+        // `lang=""` means "unknown language" and must be kept too.
         const lang = el.closest('[lang]')?.getAttribute('lang');
-        if (lang) probe.lang = lang;
+        if (lang != null) probe.lang = lang;
         probe.style.cssText =
           'display:block;position:absolute;visibility:hidden;' +
           'top:-9999px;left:-9999px;box-sizing:border-box;padding:0;border:0;margin:0;' +
           'min-width:0;max-width:none;height:auto;max-height:none;overflow:visible;transform:none;' +
           `width:${contentWidth > 0 ? `${contentWidth}px` : 'auto'}`;
         for (const prop of PROBE_TEXT_PROPERTIES) {
-          const value = computed.getPropertyValue(prop);
+          const value = computed.getPropertyValue?.(prop);
           if (value) {
             probe.style.setProperty(prop, value);
           }
@@ -741,9 +730,13 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       if (usesMeasuredTruncation) {
         // JS modes measure the element's own width: it needs a block box (inline tags), and
         // `min-width: 0` lets flex/grid items shrink below the full text. User styles win.
-        const base: React.CSSProperties = { minWidth: 0 };
+        // (An inline-block box would shrink to the truncated text and never grow back.)
+        const base: React.CSSProperties = {};
         if (blockTag) base.display = 'block';
-        if (!isExpanded && hasMeasuredSize) base.overflow = 'hidden';
+        if (!isExpanded) {
+          base.minWidth = 0;
+          if (hasMeasuredSize) base.overflow = 'hidden';
+        }
         return { ...base, ...style };
       }
       if (isExpanded) {

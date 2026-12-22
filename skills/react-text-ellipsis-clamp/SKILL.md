@@ -79,6 +79,6 @@ export function ClampedSummary({ text }: { text: string }) {
 - When JS truncation shortens text, the visible text is `aria-hidden="true"` and the full text lives in `<span data-ellipsis-full-text>`. Query visible text by ignoring `[data-ellipsis-full-text]` in tests.
 - jsdom has no layout: without mocks the "Show more" toggle is rendered (not measured yet) but `data-truncated` is never set. Mock `clientHeight`/`scrollHeight` on `HTMLElement.prototype` to test truncated states.
 - JS modes measure the element's own width. In a flex row pass `style={{ flex: '1 1 0', minWidth: 0 }}`; inline tags (`as="span"`) automatically render `display: block` in JS modes.
-- Copying JS-truncated text yields the full text (the visible shortened copy is `user-select: none`).
+- Copying JS-truncated text yields the full text (the visible shortened copy is `user-select: none`, so part of it cannot be selected on its own).
 - Full reference: `node_modules/react-text-ellipsis-clamp/llms-full.txt`.
 - Do not add `overflow: hidden` wrappers around sibling toggle buttons; `<Ellipsis>` renders sibling toggles outside the clamped element specifically to avoid clipping.

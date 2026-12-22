@@ -328,42 +328,28 @@ describe('B6: no forced layout on identical re-renders with non-string children'
     }
   });
 
-  it('re-measures when a component child gets a new primitive prop (e.g. streamed text)', () => {
+  it('treats component children as opaque and re-measures them on every render (like 1.7)', () => {
     const counter = countScrollHeightReads();
     const Message = ({ text }: { text: string }) => <p>{text}</p>;
+    const Memo = React.memo(Message);
     try {
-      const { rerender } = render(
-        <Ellipsis maxLines={2} expandable>
-          <Message text="Hello" />
-        </Ellipsis>
-      );
-      let before = counter.reads();
-      rerender(
-        <Ellipsis maxLines={2} expandable>
-          <Message text="Hello" />
-        </Ellipsis>
-      );
-      expect(counter.reads()).toBe(before);
-      rerender(
-        <Ellipsis maxLines={2} expandable>
-          <Message text="Hello world" />
-        </Ellipsis>
-      );
-      expect(counter.reads()).toBeGreaterThan(before);
-      // Object/function props on components cannot be compared: fall back to measuring every render.
-      const Rich = ({ parts }: { parts: string[] }) => <p>{parts.join(' ')}</p>;
-      rerender(
-        <Ellipsis maxLines={2} expandable>
-          <Rich parts={['a']} />
-        </Ellipsis>
-      );
-      before = counter.reads();
-      rerender(
-        <Ellipsis maxLines={2} expandable>
-          <Rich parts={['a']} />
-        </Ellipsis>
-      );
-      expect(counter.reads()).toBeGreaterThan(before);
+      for (const Child of [Message, Memo]) {
+        const { rerender, unmount } = render(
+          <Ellipsis maxLines={2} expandable>
+            <Child text="Hello" />
+          </Ellipsis>
+        );
+        const before = counter.reads();
+        rerender(
+          <Ellipsis maxLines={2} expandable>
+            <Child text="Hello" />
+          </Ellipsis>
+        );
+        // A component may render different text from context, a store or module state with the
+        // same props, so only host-element trees are compared by value.
+        expect(counter.reads()).toBeGreaterThan(before);
+        unmount();
+      }
     } finally {
       counter.restore();
     }
@@ -535,5 +521,178 @@ describe('data-expanded', () => {
       </Ellipsis>
     );
     expect(container.firstChild).toHaveAttribute('data-expanded', 'true');
+  });
+});
+
+describe('review fixes', () => {
+  function mockTextLayout(): Restore {
+    const keys = ['clientHeight', 'scrollHeight', 'clientWidth', 'scrollWidth'] as const;
+    const originals = keys.map(
+      (key) => [key, Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)] as const
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 20 });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 100 });
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, value: 100 });
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return ((this as HTMLElement).textContent ?? '').length > 10 ? 40 : 20;
+      }
+    });
+    return () => {
+      for (const [key, descriptor] of originals) {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
+      }
+    };
+  }
+
+  it('F1: re-measures when a component child changes its text through context (i18n locale switch)', () => {
+    const restore = mockTextLayout();
+    const Locale = React.createContext('en');
+    const messages: Record<string, string> = { en: 'Hi', de: 'Guten Tag, wie geht es Ihnen heute' };
+    const T = () => <>{messages[React.useContext(Locale)]}</>;
+    const App = ({ locale }: { locale: string }) => (
+      <Locale.Provider value={locale}>
+        <Ellipsis maxLines={1} expandable>
+          <T />
+        </Ellipsis>
+      </Locale.Provider>
+    );
+    try {
+      const { container, rerender, queryByRole } = render(<App locale="en" />);
+      expect(container.querySelector('[data-truncated]')).toBeNull();
+      expect(queryByRole('button')).toBeNull();
+      rerender(<App locale="de" />);
+      expect(container.querySelector('[data-truncated]')).not.toBeNull();
+      expect(queryByRole('button')).not.toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('F2: tolerates a getComputedStyle stub without getPropertyValue', () => {
+    const restore = mockLayout({ width: 160 });
+    jest
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation(() => ({ lineHeight: '20px', whiteSpace: 'normal' }) as CSSStyleDeclaration);
+    try {
+      expect(() =>
+        render(
+          <Ellipsis mode="middle" maxLines={1}>
+            {sentence}
+          </Ellipsis>
+        )
+      ).not.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
+  it('F3: does not build a content signature when nothing is measured', () => {
+    const { rerender } = render(
+      <Ellipsis maxLines={2}>
+        <a href="/a" style={{ color: 'red' }}>
+          docs
+        </a>
+      </Ellipsis>
+    );
+    const stringify = jest.spyOn(JSON, 'stringify');
+    rerender(
+      <Ellipsis maxLines={2}>
+        <a href="/a" style={{ color: 'red' }}>
+          docs
+        </a>
+      </Ellipsis>
+    );
+    expect(stringify).not.toHaveBeenCalled();
+  });
+
+  it('F4: min-width: 0 applies only while collapsed', () => {
+    const { container, getByRole } = render(
+      <Ellipsis mode="middle" maxLines={1} expandable alwaysShowToggle>
+        {sentence}
+      </Ellipsis>
+    );
+    const el = container.firstChild as HTMLElement;
+    expect(el.style.minWidth).toMatch(/^0(px)?$/);
+    act(() => getByRole('button').click());
+    expect(el.style.minWidth).toBe('');
+  });
+
+  it('F5: covers the less common inline tags too', () => {
+    const { container } = render(
+      <>
+        <Ellipsis as="del" mode="middle" maxLines={1}>
+          {sentence}
+        </Ellipsis>
+        <Ellipsis as="output" mode="start" maxLines={1}>
+          {sentence}
+        </Ellipsis>
+      </>
+    );
+    for (const el of Array.from(container.querySelectorAll('del, output')) as HTMLElement[]) {
+      expect(el.style.display).toBe('block');
+    }
+  });
+
+  it('F9: respects lang="" (explicitly unknown language) on an ancestor', () => {
+    const restore = mockLayout({ width: 160 });
+    const probes: HTMLElement[] = [];
+    const append = document.body.appendChild.bind(document.body);
+    jest.spyOn(document.body, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      if (node instanceof HTMLElement && node.getAttribute('aria-hidden') === 'true') probes.push(node);
+      return append(node);
+    });
+    try {
+      render(
+        <div lang="">
+          <Ellipsis mode="start" maxLines={1}>
+            {sentence}
+          </Ellipsis>
+        </div>
+      );
+      expect(probes.length).toBeGreaterThan(0);
+      expect(probes[0].getAttribute('lang')).toBe('');
+    } finally {
+      restore();
+    }
+  });
+
+  it('F10: text containing control characters cannot collide with structure', () => {
+    let reads = 0;
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        reads++;
+        return 0;
+      }
+    });
+    try {
+      const { rerender } = render(<Ellipsis maxLines={2} expandable>{['a\u0000b']}</Ellipsis>);
+      const before = reads;
+      rerender(<Ellipsis maxLines={2} expandable>{['a', 'b']}</Ellipsis>);
+      expect(reads).toBeGreaterThan(before);
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', original);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+    }
+  });
+
+  it('F11: dev warnings are silent in production', () => {
+    const env = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      render(
+        <Ellipsis mode="middle" maxLines={1}>
+          <b>rich</b> child
+        </Ellipsis>
+      );
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = env;
+    }
   });
 });

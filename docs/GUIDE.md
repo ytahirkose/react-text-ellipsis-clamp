@@ -201,7 +201,7 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
 
 - `mode="end"` (default) uses pure CSS `line-clamp`: markup inside `children` (links, `<strong>`, …) is preserved and screen readers always get the full text.
 - `mode="middle"`, `mode="start"`, `wordBoundary` and `inlineToggle` use JS binary-search truncation, which renders a **plain string**. They therefore only apply when `children` is plain text (strings/numbers). If `children` contains elements, the component falls back to the CSS end clamp (with the toggle rendered below the block) and logs a development warning instead of silently flattening your markup.
-- When JS truncation shortens the text, the shortened string is `aria-hidden` and `user-select: none`, and the full text is rendered in a visually-hidden span. Assistive technology reads the complete content once, and selecting + copying the element copies the full original text. `element.textContent` / `innerText` contain both strings; in tests, read the `aria-hidden` span for the visible text.
+- When JS truncation shortens the text, the shortened string is `aria-hidden` and `user-select: none`, and the full text is rendered in a visually-hidden span. Assistive technology reads the complete content once, and selecting + copying the element copies the full original text. The trade-off: part of the visible shortened string cannot be selected on its own. `element.textContent` / `innerText` contain both strings; in tests, read the `aria-hidden` span for the visible text.
 - Measurement runs in a layout effect, so there is no flash of untruncated text on client-rendered pages. With SSR, the CSS end clamp is exact from the first byte. JS modes render the full text (and the toggle, if `expandable`) until hydration measures, which causes a one-frame change.
 
 ### 8. LLM Streaming & the Headless Hook
@@ -214,8 +214,11 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
   element.
 - Both re-measure on `ResizeObserver`, on window `resize` (fallback), and when web fonts finish
   loading (`document.fonts` `loadingdone`, coalesced to one animation frame).
-- `<Ellipsis>` re-measures when the *content* changes (text, element structure, primitive props),
-  not on every parent render, so long chat histories don't force a layout per streamed token.
+- `<Ellipsis>` re-measures when the *content* changes (text, fragments and host elements such as a
+  rendered Markdown tree), not on every parent render, so long chat histories don't force a layout per
+  streamed token. Component children (`<FormattedMessage/>`, `<Trans/>`, your own components) can
+  render new text with the same props (locale switch, store update), so they are still re-measured on
+  every render.
 
 #### AI SDK chat recipe
 
@@ -254,8 +257,10 @@ end-clamped with CSS and links stay clickable.
   off-screen probe that copies the element's typography (including `direction`) and its nearest `lang`. Hyphenation
   and CJK line breaking match the real element.
 - Inline tags (`as="span"`, `a`, `code`, …) render with `display: block` in JS modes, because an inline
-  box has no measurable width. Use `style={{ display: 'inline-block', width: 240 }}` to keep it inline.
-- JS modes add `min-width: 0`. Inside a **flex row** give the element `flex: 1 1 0` (or a width):
+  box has no measurable width. In running text the element therefore starts on its own line. An
+  auto-width `inline-block` is not used: it shrinks to the truncated text and never grows back. To stay
+  inline, give it a fixed width: `style={{ display: 'inline-block', width: 240, verticalAlign: 'bottom' }}`.
+- While collapsed, JS modes add `min-width: 0`. Inside a **flex row** give the element `flex: 1 1 0` (or a width):
   an auto-width flex item, `inline-block`, `float` or `max-content` grid track shrinks to the
   truncated text and will not grow back when space increases.
 - After animations the observers cannot see, call `measure()` from `useTruncation` or re-key the

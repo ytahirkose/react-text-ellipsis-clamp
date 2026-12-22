@@ -14,21 +14,28 @@
   `ResizeObserver`.
 - **Copy / paste of JS-truncated text** returned the shortened and the full string glued together. The
   visible shortened copy is now `user-select: none`, so a selection copies the full text exactly once.
-  Screen-reader output is unchanged.
-- **Language-aware measurement:** the off-screen probe now copies the nearest `lang` (direction was already copied as computed style; plus
-  `text-wrap-style` and `hyphenate-character`). With `hyphens: auto` in a `lang="de"` block on an English page,
+  Screen-reader output is unchanged. Trade-off: you can no longer select *part* of the visible
+  shortened string (a whole-element selection copies the full text).
+- **Language-aware measurement:** the off-screen probe now copies the nearest `lang`, including
+  `lang=""` (unknown language), plus `text-wrap-style` and `hyphenate-character`. Direction was
+  already copied as computed style. With `hyphens: auto` in a `lang="de"` block on an English page,
   `mode="start"` kept 28 of 53 fitting characters.
 - **Performance:** array / element children (`{n} items`, Markdown trees) were re-measured with a forced
-  synchronous layout on every parent render. Re-measurement now follows a content signature. Children
-  are always rendered as given; component children with object/function props keep the old behaviour.
+  synchronous layout on every parent render. Re-measurement now follows a content signature of text,
+  fragments and host elements; it is computed only when overflow is measured. Children are always
+  rendered as given. Component children (function/class, `memo`, `forwardRef`, `lazy`, context) can
+  render new text with identical props (i18n, stores), so they are still re-measured on every render.
 - **Performance:** web-font `loadingdone` re-measurements are coalesced to one `requestAnimationFrame` per
   instance and cancelled on unmount (they ran a synchronous measurement in every mounted instance).
 
 ### Behaviour changes (JS modes only)
-- Inline tags (`span`, `a`, `code`, `em`, `strong`, `small`, `label`, `time`, …) render with `display: block`
-  in JS modes, because that combination could not truncate before. Your own `style.display` wins (e.g.
-  `inline-block` with a width).
-- JS modes add `min-width: 0`, so flex and grid items can shrink below the full text. Your own `style` wins.
+- Inline tags (`span`, `a`, `code`, `em`, `strong`, `small`, `label`, `time`, `del`, `ins`, `output`, …) render
+  with `display: block` in JS modes, because that combination could not truncate before. In running text
+  (`<p>File: <Ellipsis as="span" mode="middle">…`) the element now starts on its own line. `inline-block`
+  was tested in Chrome and rejected: it shrinks to the truncated text and never grows back. Your own
+  `style.display` wins (e.g. `inline-block` with a fixed width).
+- While collapsed, JS modes add `min-width: 0`, so flex and grid items can shrink below the full text
+  (not when expanded, so the full text keeps its min-content width). Your own `style` wins.
   Inside a flex row use `flex: 1 1 0; min-width: 0` (or a width). An auto-width flex item, `inline-block` or
   `float` shrinks to the truncated text and does not grow back.
 
@@ -49,7 +56,11 @@
   `serialize-javascript` (via the terser plugin, since 1.7.0) needs the global `crypto`. The published
   package still supports Node >= 18, which the smoke job verifies.
 - Dev-dependency advisories (parse5, glob, minimatch) fixed with `overrides` (`npm audit`: 0).
-- Bundles: ~4.49 kB ESM / ~4.48 kB CJS gzipped (budget 4.5 kB), up from 4.01 / 4.10 kB.
+- Dev warnings read the literal `process.env.NODE_ENV` (replaced by bundlers) and stay silent when no
+  `process` shim exists.
+- The release workflow is split into a read-only `verify` job and a `release` job that alone gets
+  `contents: write` (no install, no cache, `persist-credentials: false`).
+- Bundles: ~4.41 kB ESM / ~4.39 kB CJS gzipped (budget 4.5 kB), up from 4.01 / 4.10 kB.
 
 ## [1.7.0] - 2026-12-21
 

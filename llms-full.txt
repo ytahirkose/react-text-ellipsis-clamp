@@ -120,7 +120,8 @@ type EllipsisToggleRenderProps = {
 - With JS truncation the visible shortened string is `aria-hidden="true"` and `user-select: none`, and
   the full text is in a visually-hidden `<span data-ellipsis-full-text>`. Screen readers read the
   full text once, and copy/paste of the element yields the full text. `element.textContent` /
-  `innerText` contain both strings.
+  `innerText` contain both strings. Trade-off: part of the visible shortened string cannot be
+  selected on its own.
 - The auto `id` comes from `useId()` (its format differs between React versions, e.g. `:r0:`,
   `«r0»`, `_r_0_`): never hard-code it.
 - React 16.14/17 have no `useId()`: pass `id` yourself to get `aria-controls`.
@@ -161,10 +162,11 @@ With `streaming={true}`:
 
 Pass the live flag from your chat SDK (e.g. `status === 'streaming'`), not a constant `true`.
 
-`<Ellipsis>` re-measures when the content changes (text, element structure, primitive props of
-child components), not on every parent render, so a long chat history does not force one layout
-per message per token. Component children with object/function props (e.g. `components={…}`)
-cannot be compared and are re-measured on every render, as before.
+`<Ellipsis>` re-measures when the content changes (text, fragments and host elements, e.g. a
+rendered Markdown tree), not on every parent render, so a long chat history does not force one
+layout per message per token. Component children (`<Markdown>`, `<Trans>`, your own components)
+can render new text with identical props, so they are re-measured on every render, as before. For
+long histories, pass the rendered host tree or a plain string where you can.
 
 ## Recipes
 
@@ -296,8 +298,9 @@ For JS modes also mock `clientWidth`, `offsetWidth` and a `scrollWidth` that gro
 - JS modes measure the element's own width. Inside flex rows use `flex: 1 1 0; min-width: 0` (or a
   width): an auto-width flex item / `inline-block` / `float` shrinks to the truncated text and never
   grows back.
-- JS modes on inline tags (`as="span"`) render `display: block`; keep it inline with
-  `style={{ display: 'inline-block', width }}`.
+- JS modes on inline tags (`as="span"`) render `display: block`, so in running text the element
+  starts on its own line. Keep it inline only with a fixed width:
+  `style={{ display: 'inline-block', width: 240 }}` (an auto-width inline-block never grows back).
 - `ellipsisText` does not affect `mode="end"` without `wordBoundary`/`inlineToggle` (CSS draws `…`).
 - `tooltip` uses the native `title` attribute (not shown on touch devices).
 - `maxLines` on `useTruncation` does not apply any CSS.
