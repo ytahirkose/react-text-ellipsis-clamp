@@ -4,10 +4,10 @@
 > text clamping: CSS `line-clamp`, grapheme-safe middle/start truncation, accessible
 > "Show more / Show less" toggles, LLM token-streaming mode, and overflow detection.
 
-- Version: 1.8.0
+- Version: 1.8.1
 - Install: `npm install react-text-ellipsis-clamp`
 - Peer dependency: `react >= 16.14.0`. CI: unit tests on React 18 and 19; the packed tarball is imported
-  (ESM + CJS) and server-rendered with React 16.14, 17, 18 and 19 on Node 18 and 24. Runtime dependencies: 0.
+  (ESM + CJS) and server-rendered with React 16.14, 17, 18 and 19 on Node 18, 24 and 26. Runtime dependencies: 0.
 - Formats: ESM (`dist/index.mjs`) + CJS (`dist/index.cjs`), types for both (`.d.ts` / `.d.cts`). The only
   import is `react` (classic `React.createElement`; no `react/jsx-runtime`).
 - `"use client";` is the first statement of both bundles, so it can be imported from React Server
@@ -316,6 +316,7 @@ For JS modes also mock `clientWidth`, `offsetWidth` and a `scrollWidth` that gro
 | "Show more" is visible in jsdom tests | Expected without size mocks (see Testing). |
 | No `data-truncated` on a plain clamp | Measurement is opt-in: add `expandable`, `tooltip` or `onTruncateChange`. |
 | Text over-truncated with `hyphens: auto` | Fixed in 1.8.0 (probe copies the nearest `lang`). |
+| `TypeError: el.getClientRects is not a function` (test renderer / DOM shim, JS modes) | Fixed in 1.8.1. Upgrade. |
 
 ## Migrating from other packages (prop maps)
 
@@ -375,4 +376,5 @@ Prop names below were checked against each package's npm README (December 2026).
 ## Security
 
 Renders text through React and DOM text nodes only — no `innerHTML`, `dangerouslySetInnerHTML`,
-`eval`, network, storage or telemetry. See SECURITY.md.
+`eval`, network, storage or telemetry. A `dangerouslySetInnerHTML` prop you pass yourself is forwarded
+to the element unchanged (like any other native attribute), so sanitize it yourself. See SECURITY.md.

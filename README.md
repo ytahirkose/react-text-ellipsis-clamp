@@ -19,7 +19,7 @@ Lightweight (~4.5 kB gzipped), zero-dependency React component and headless `use
 - **Styling hooks** — `data-truncated="true"` while collapsed content overflows and `data-expanded="true"` while expanded (fade masks, cursors, tests)
 - **Smart overflow detection** — `ResizeObserver` hides toggles automatically whenever text fits, re-measures when web fonts finish loading, and ignores CSS transforms (scaled dialogs) when measuring
 - **Controlled & uncontrolled** — Supports `expanded`, `defaultExpanded`, `onExpandChange`, and `tooltip`
-- **React 16.14 – 19, RSC & SSR safe** — every release is smoke-tested (ESM `import`, CJS `require`, server render) against React 16.14, 17, 18 and 19 on Node 18 and 24; `"use client";` at byte 0; the bundles import only `react` (classic `createElement`, no `react/jsx-runtime`); React 19 ref cleanup forwarding; strict polymorphic `as` prop
+- **React 16.14 – 19, RSC & SSR safe** — every release is smoke-tested (ESM `import`, CJS `require`, server render) against React 16.14, 17, 18 and 19 on Node 18, 24 and 26; `"use client";` at byte 0; the bundles import only `react` (classic `createElement`, no `react/jsx-runtime`); React 19 ref cleanup forwarding; strict polymorphic `as` prop
 - **Accessible** — JS-truncated text keeps the full text available to screen readers (`[data-ellipsis-full-text]`), copy/paste yields the full text, and sibling toggles are bound with `aria-controls` + `aria-expanded`
 
 ## Comparison

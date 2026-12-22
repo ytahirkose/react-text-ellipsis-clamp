@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-22
+
+### Fixes
+- **JS modes crashed on hosts without `getClientRects`** (regression in 1.8.0): the new "JS modes need a block
+  box" dev warning called `el.getClientRects()` unguarded, so `mode="middle" | "start"`, `wordBoundary` and
+  `inlineToggle` threw `TypeError` on zero-size nodes of test renderers (`react-test-renderer` node mocks) and
+  minimal DOM shims. The measurement is now skipped as in 1.7.0.
+
+### Security & supply chain
+- Release workflow: no dependency cache, `npm ci --ignore-scripts`, tag/version check, and a gated
+  **npm trusted publishing** job (GitHub OIDC, provenance, no npm token) that publishes the tarball built and
+  tested in the read-only job. It stays off until the maintainer configures the trusted publisher and sets
+  `NPM_TRUSTED_PUBLISHING=true`; manual `npm publish` remains the documented fallback.
+- Demo deployment split into a read-only build job and a deploy-only job (Pages / OIDC permissions no longer
+  reach `npm ci` or the build).
+- GitHub Actions upgraded to their Node 24 majors and pinned by SHA (checkout v7, setup-node v7,
+  configure-pages v6, upload-pages-artifact v5, deploy-pages v5, action-gh-release v3); job timeouts; matrix
+  values passed through `env`; `npm ci --ignore-scripts` in CI; the React smoke test installs without
+  lifecycle scripts.
+- Dependabot for npm and GitHub Actions with a 7-day cooldown.
+- SECURITY.md: support policy, private vulnerability reporting first, release-integrity notes, and a note that a
+  `dangerouslySetInnerHTML` you pass is forwarded unchanged.
+
+### Tooling
+- CI unit tests on Node 22, 24 and 26 (Node 20 reached end-of-life on 2026-04-30); consumer smoke on Node 18,
+  24 and 26. `engines` is unchanged (`>= 18`).
+- No dependency changes: `npm audit` 0 (prod and dev), OSV.dev 0 for every locked version. Available in-range
+  updates (typescript-eslint 8.77.0 and four transitive patches) were all published less than a day ago and are
+  left for Dependabot after the cooldown.
+
 ## [1.8.0] - 2026-12-22
 
 ### Fixes

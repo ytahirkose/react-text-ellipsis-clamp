@@ -4,8 +4,8 @@ Guidelines for coding agents working in `react-text-ellipsis-clamp`.
 
 ## Commands
 
-Development needs Node.js >= 20 (jsdom's patched `parse5@8` is ESM-only and the terser plugin's `serialize-javascript` uses the global `crypto`); the published package supports Node >= 18.
-Install with `npm ci` (the lockfile is committed).
+Development needs Node.js >= 20 (CI tests 22, 24 and 26; jsdom's patched `parse5@8` is ESM-only and the terser plugin's `serialize-javascript` uses the global `crypto`); the published package supports Node >= 18.
+Install with `npm ci` (the lockfile is committed; CI uses `npm ci --ignore-scripts`, no dependency needs its install script).
 
 - Typecheck: `npm run typecheck`
 - Lint: `npm run lint`
@@ -27,7 +27,7 @@ Install with `npm ci` (the lockfile is committed).
 - `llms.txt` (short) and `llms-full.txt` (complete API) are published and exported; keep them in sync with props/TSDoc.
 - `scripts/check-size.mjs` — enforces `.bundlesizerc.json` gzip budgets (level 9) with zero extra dependencies.
 - `scripts/verify-dist.mjs` — fails the build if a bundle imports anything but `react` (e.g. `react/jsx-runtime`), lacks the `"use client";` banner, or a declaration file points at the wrong module format.
-- `scripts/smoke-react.mjs` — consumer smoke test of the packed tarball across React versions (CI job `consumer-smoke`, Node 18 and 24).
+- `scripts/smoke-react.mjs` — consumer smoke test of the packed tarball across React versions (CI job `consumer-smoke`, Node 18, 24 and 26).
 
 ## Invariants
 
@@ -40,7 +40,7 @@ Install with `npm ci` (the lockfile is committed).
 7. **Cross-document safety.** Always resolve `getComputedStyle`, `resize` listeners, and `requestAnimationFrame`/`cancelAnimationFrame` via `ownerDocument.defaultView` (and `document.fonts` via `ownerDocument`).
    Measure widths with `offsetWidth` when `getBoundingClientRect()` disagrees (transforms).
 8. **Public surface docs.** Every exported symbol and prop has TSDoc with `@default` where applicable. When adding or changing a prop update: TSDoc, README props table, `docs/GUIDE.md`, `llms.txt`, `llms-full.txt`, `skills/.../SKILL.md`, CHANGELOG.
-9. **React matrix.** Unit tests: React 19 (Node 20/22/24) and React 18. Consumer smoke: React 16.14, 17, 18, 19 on Node 18 and 24. Gate React-19-only behaviour in tests on `React.version`.
+9. **React matrix.** Unit tests: React 19 (Node 22/24/26) and React 18 (Node 24). Consumer smoke: React 16.14, 17, 18, 19 on Node 18, 24 and 26. Gate React-19-only behaviour in tests on `React.version`.
 10. **Coverage thresholds.** CI requires `branches >= 75`, `functions >= 80`, `lines >= 80`, `statements >= 80`.
 11. **JS-mode layout.** JS modes render inline tags (`INLINE_TAGS`) with `display: block` (not inline-block: it shrinks to the truncated text and never grows back) and add `min-width: 0` while collapsed; user `style` always wins (spread last). The visible shortened span is `aria-hidden` + `user-select: none`; the full text lives once in `[data-ellipsis-full-text]`. The probe copies the nearest `lang` (direction travels as the computed `direction` style).
 12. **Measurement triggers.** `<Ellipsis>` passes a content signature (`contentKeyOf`, JSON of text/fragments/host elements) as `contentKey`, computed only while the overflow hook is enabled, so identical re-renders do not force layout. Rendering must always use the current `children`. Any component element (function/class, memo, forwardRef, lazy, context), portal or iterable makes the signature `null` and falls back to `children` identity: components can render new text with identical props (context, stores).

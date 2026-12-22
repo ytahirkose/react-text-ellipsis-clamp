@@ -4,15 +4,20 @@
 
 | Version | Supported |
 | --- | --- |
-| 1.8.x | Yes |
+| 1.8.x (latest patch) | Yes |
 | 1.7.x | Security fixes only |
 | < 1.7.0 | No |
+
+Runtime support: React `>= 16.14.0` and Node.js `>= 18` (for SSR). CI runs the unit tests on the supported
+Node.js release lines (22, 24, 26) and smoke-tests the packed tarball on Node 18, 24 and 26 with React 16.14,
+17, 18 and 19. End-of-life Node.js lines (18, 20) stay in `engines` and keep the smoke test, but are not a
+target for fixes that would require changing the published code for them alone.
 
 ## Reporting a Vulnerability
 
 Please do **not** open a public GitHub issue for security vulnerabilities.
 
-Instead, report suspected vulnerabilities privately by emailing `ytahirkose@gmail.com` or using GitHub Security Advisories on the repository (`https://github.com/ytahirkose/react-text-ellipsis-clamp/security/advisories/new`).
+Instead, report suspected vulnerabilities privately through GitHub private vulnerability reporting (`https://github.com/ytahirkose/react-text-ellipsis-clamp/security/advisories/new`, preferred) or by emailing `ytahirkose@gmail.com`.
 
 Include:
 - Affected version and React/browser environment
@@ -28,3 +33,10 @@ We aim to acknowledge reports within 72 hours and provide a remediation plan or 
 - **Safe attributes:** Native `title` tooltips are passed as standard React props and escaped by React. Cloned inline toggle probes strip root `id` attributes and are always removed inside a `finally` block.
 - **No network or storage access:** The library performs no HTTP requests, telemetry, cookies, `localStorage`, or filesystem operations.
 - **No Node-only globals:** Published declarations and bundles rely exclusively on standard browser/DOM and React APIs (with safe SSR guards).
+- **Pass-through attributes:** native attributes you pass (`...rest`), including a `dangerouslySetInnerHTML` of your own, are forwarded to the element unchanged; sanitize such input yourself.
+
+## Release Integrity
+
+- The release workflow runs the checks with a read-only token, without caches and with `npm ci --ignore-scripts`, then packs the tarball.
+- Publishing uses npm trusted publishing (GitHub Actions OIDC, no long-lived npm token) with a provenance attestation once enabled by the maintainer; verify with `npm audit signatures`. Releases up to 1.8.0 were published manually and carry no provenance.
+- GitHub Actions are pinned by commit SHA; Dependabot proposes npm and Actions updates after a 7-day cooldown.

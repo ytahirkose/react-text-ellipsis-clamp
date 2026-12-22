@@ -106,11 +106,25 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
 
 ## Release Process
 
-1. Update version in `package.json`
+1. Update the version in `package.json` / `package-lock.json` (`npm version <x.y.z> --no-git-tag-version`),
+   `llms.txt`, `llms-full.txt`, the demo badge and the esm.sh URL in `examples/basic-usage.html`
 2. Update `CHANGELOG.md` with new features/fixes
-3. Create a new tag
-4. Push changes and tags (the Release workflow re-runs the checks and creates a GitHub release)
-5. Publish to npm manually with `npm publish` (`prepublishOnly` runs typecheck, lint, tests and build)
+3. Merge to `main`, then tag that commit `v<x.y.z>` and push the tag
+4. The Release workflow (`.github/workflows/release.yml`):
+   - `verify`: read-only token, no cache, `npm ci --ignore-scripts`, checks that the tag matches
+     `package.json`, runs typecheck, lint, tests, build and size check, then `npm pack`;
+   - `publish`: publishes that exact tarball with **npm trusted publishing** (OIDC, npm >= 11.5.1) and
+     `--provenance`. No npm token is stored in the repository;
+   - `release`: creates the GitHub release.
+
+One-time setup for trusted publishing (maintainer): on npmjs.com → package → Settings → Trusted publisher,
+add GitHub Actions with repository `ytahirkose/react-text-ellipsis-clamp`, workflow `release.yml` and
+environment `npm`; then set the repository variable `NPM_TRUSTED_PUBLISHING` to `true`. Until that variable
+is set the `publish` job is skipped.
+
+Fallback (trusted publishing not configured): publish manually from a clean checkout of the tag with
+`npm publish` (`prepublishOnly` runs typecheck, lint, tests and build). Such releases have no provenance.
+Do not do both for the same version.
 
 ## Questions?
 
