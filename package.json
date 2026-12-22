@@ -1,6 +1,6 @@
 {
   "name": "react-text-ellipsis-clamp",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Zero-dependency React multiline text clamp: CSS line-clamp, grapheme-safe middle/start truncation, accessible Show more/less toggles, LLM streaming-safe mode, and a headless useTruncation overflow hook. TypeScript, SSR/RSC ready.",
   "author": {
     "name": "Yaşar Tahir Köse",
@@ -119,7 +119,12 @@
     "show-more",
     "read-more",
     "headless",
-    "chat-ui"
+    "chat-ui",
+    "react-truncate-alternative",
+    "text-truncate",
+    "truncate-text",
+    "react-19",
+    "ai-chat"
   ],
   "overrides": {
     "parse5": "^8.1.1",

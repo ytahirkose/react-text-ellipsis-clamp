@@ -2,15 +2,15 @@
 
 > Lightweight, zero-dependency React component and headless hook for CSS multiline `line-clamp`, grapheme-safe middle/start truncation, inline expand/collapse toggles, LLM streaming-safe updates, and `ResizeObserver` overflow detection.
 
-- Version: 1.7.0
-- Peer dependency: `react >= 16.14.0` (CI-tested on React 18 and 19)
+- Version: 1.8.0
+- Peer dependency: `react >= 16.14.0` (unit tests on React 18 and 19; packed-tarball ESM/CJS/SSR smoke test on React 16.14, 17, 18, 19 and Node 18, 24)
 - Runtime dependencies: 0
-- Bundle size: ~4.0 kB gzipped ESM (`dist/index.mjs`), ~4.1 kB gzipped CJS (`dist/index.cjs`)
+- Bundle size: ~4.5 kB gzipped ESM (`dist/index.mjs`) and CJS (`dist/index.cjs`); the only import is `react` (classic `createElement`, no `react/jsx-runtime`)
 - RSC directive: `"use client";` at byte 0 of both ESM and CJS bundles
 - License: MIT
 - Repo: https://github.com/ytahirkose/react-text-ellipsis-clamp
 - Demo: https://ytahirkose.github.io/react-text-ellipsis-clamp/
-- Full reference (props table, DOM output, recipes, testing, pitfalls): `react-text-ellipsis-clamp/llms-full.txt`
+- Full reference (props table, DOM output, recipes, migration from react-truncate / react-lines-ellipsis / react-truncate-markup / react-text-truncate, testing, troubleshooting): `react-text-ellipsis-clamp/llms-full.txt` (raw: https://unpkg.com/react-text-ellipsis-clamp/llms-full.txt)
 
 ## Exports
 
@@ -45,12 +45,12 @@ import {
 - `tooltip?: boolean | string` (default: `false`)
 - `toggleClassName?: string` / `toggleStyle?: React.CSSProperties`
 - `streaming?: boolean` (default: `false`; rAF-coalesced overflow checks, zero-jitter CSS clamp during active streaming, immediate final measurement on `true -> false`)
-- `as?: IntrinsicTagName` (default: `'div'`; polymorphic HTML element)
+- `as?: IntrinsicTagName` (default: `'div'`; polymorphic HTML element; inline tags such as `span` render `display: block` in JS modes)
 - `ref?: React.Ref<HTMLElement>` (supports React 19 ref cleanup callbacks)
 
-The clamped element gets `data-truncated="true"` while collapsed content overflows (style hook, e.g. fade masks).
+The clamped element gets `data-truncated="true"` while collapsed content overflows and `data-expanded="true"` while expanded (style/test hooks). Overflow is measured only when `expandable`, `tooltip`, `onTruncateChange` or a JS mode needs it.
 
-Important: `mode="middle"`, `mode="start"`, `wordBoundary`, and `inlineToggle` require plain string/number children. Rich JSX children automatically fall back to CSS end clamp (sibling toggle below) with a dev warning so markup is never flattened.
+Important: `mode="middle"`, `mode="start"`, `wordBoundary`, and `inlineToggle` require plain string/number children. Rich JSX children automatically fall back to CSS end clamp (sibling toggle below) with a dev warning so markup is never flattened. These JS modes measure the element's own width: inside a flex row use `style={{ flex: '1 1 0', minWidth: 0 }}`.
 
 ## `useTruncation(ref, options?)`
 
@@ -73,7 +73,7 @@ function useTruncation<T extends HTMLElement = HTMLElement>(
 };
 ```
 
-- Uses `ResizeObserver` with `ownerDocument.defaultView` `resize` event fallback (iframe- and SSR-safe), and re-measures when `document.fonts` fires `loadingdone`.
+- Uses `ResizeObserver` with `ownerDocument.defaultView` `resize` event fallback (iframe- and SSR-safe), and re-measures (one animation frame) when `document.fonts` fires `loadingdone`.
 - Rebinds automatically when the ref element swaps (e.g. polymorphic tag changes).
 - Under `streaming: true`, coalesces layout reads to at most one `requestAnimationFrame`, cancels pending frames on unmount/exit, and ignores stale late callbacks via token guarding.
 

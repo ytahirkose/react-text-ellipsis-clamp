@@ -52,9 +52,9 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
    cd react-text-ellipsis-clamp
    ```
 
-2. Install dependencies:
+2. Install dependencies (Node.js >= 20 for development; the lockfile is committed):
    ```bash
-   npm install
+   npm ci
    ```
 
 3. Run tests:
@@ -67,9 +67,15 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
    npm run typecheck
    ```
 
-5. Build the package:
+5. Build the package (also runs `scripts/verify-dist.mjs`) and check the size budget:
    ```bash
    npm run build
+   npm run size:check
+   ```
+
+6. Optional: smoke-test the packed tarball against React 16.14, 17, 18 and 19 (needs network):
+   ```bash
+   npm run smoke:react
    ```
 
 ## Coding Standards
@@ -103,8 +109,8 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
 1. Update version in `package.json`
 2. Update `CHANGELOG.md` with new features/fixes
 3. Create a new tag
-4. Push changes and tags
-5. GitHub Actions will automatically publish to npm
+4. Push changes and tags (the Release workflow re-runs the checks and creates a GitHub release)
+5. Publish to npm manually with `npm publish` (`prepublishOnly` runs typecheck, lint, tests and build)
 
 ## Questions?
 

@@ -4,13 +4,15 @@
 > text clamping: CSS `line-clamp`, grapheme-safe middle/start truncation, accessible
 > "Show more / Show less" toggles, LLM token-streaming mode, and overflow detection.
 
-- Version: 1.7.0
+- Version: 1.8.0
 - Install: `npm install react-text-ellipsis-clamp`
-- Peer dependency: `react >= 16.14.0` (CI: React 18 and 19). Runtime dependencies: 0.
-- Formats: ESM (`dist/index.mjs`) + CJS (`dist/index.cjs`), types for both (`.d.ts` / `.d.cts`).
+- Peer dependency: `react >= 16.14.0`. CI: unit tests on React 18 and 19; the packed tarball is imported
+  (ESM + CJS) and server-rendered with React 16.14, 17, 18 and 19 on Node 18 and 24. Runtime dependencies: 0.
+- Formats: ESM (`dist/index.mjs`) + CJS (`dist/index.cjs`), types for both (`.d.ts` / `.d.cts`). The only
+  import is `react` (classic `React.createElement`; no `react/jsx-runtime`).
 - `"use client";` is the first statement of both bundles, so it can be imported from React Server
   Component files (Next.js App Router) without a wrapper. Works with `renderToString` / streaming SSR.
-- Size: ~4.0 kB (ESM) / ~4.1 kB (CJS) gzipped. `sideEffects: false`.
+- Size: ~4.5 kB gzipped (ESM and CJS). `sideEffects: false`.
 - Short index: `react-text-ellipsis-clamp/llms.txt`. This file: `react-text-ellipsis-clamp/llms-full.txt`.
 
 ## Exports
@@ -76,7 +78,7 @@ All props are optional. Any other prop valid for the rendered tag (`className`, 
 | `toggleClassName` | `string` | — | Class for the default toggle |
 | `toggleStyle` | `CSSProperties` | — | Merged over default toggle styles |
 | `streaming` | `boolean` | `false` | LLM streaming mode (see below) |
-| `as` | intrinsic tag (`'div'`, `'p'`, `'span'`, `'li'`, `'a'`, …) | `'div'` | Polymorphic element |
+| `as` | intrinsic tag (`'div'`, `'p'`, `'span'`, `'li'`, `'a'`, …) | `'div'` | Polymorphic element. In JS modes inline tags (`span`, `a`, `code`, …) get `display: block` (your `style.display` wins) |
 | `ref` | `Ref<HTMLElement>` | — | Points at the clamped element; React 19 ref cleanups are forwarded |
 | `style` | `CSSProperties` | — | Merged after the clamp styles (your values win) |
 
@@ -100,17 +102,28 @@ type EllipsisToggleRenderProps = {
 
 ```html
 <!-- expandable, sibling toggle (default) -->
-<div id=":r0:" data-truncated="true" style="display:-webkit-box;-webkit-line-clamp:2;…">…text…</div>
-<button type="button" aria-expanded="false" aria-controls=":r0:">Show more</button>
+<div id="«auto id»" data-truncated="true" style="display:-webkit-box;-webkit-line-clamp:2;…">…text…</div>
+<button type="button" aria-expanded="false" aria-controls="«auto id»">Show more</button>
+
+<!-- JS mode (mode="middle"), truncated -->
+<div style="min-width:0;overflow:hidden" data-truncated="true">
+  <span aria-hidden="true" style="user-select:none">report-q4...final.pdf</span>
+  <span data-ellipsis-full-text="" style="position:absolute;width:1px;…">report-q4-2026-…-final.pdf</span>
+</div>
 ```
 
-- `data-truncated="true"` is present only while the collapsed content overflows. Use it for CSS
-  (fade masks, cursors) or in tests. You can override it by passing `data-truncated` yourself.
+- `data-truncated="true"` is present only while the collapsed content overflows; `data-expanded="true"`
+  only while expanded. Use them for CSS (fade masks, cursors) or in tests. Pass either yourself to
+  override it. Overflow is measured only when `expandable`, `tooltip`, `onTruncateChange` or a JS mode
+  needs it: a bare `<Ellipsis maxLines={2}>` is a pure CSS clamp without observers or `data-truncated`.
 - The sibling toggle is rendered after the element (React fragment), outside the clipped box.
-- With JS truncation the visible shortened string is `aria-hidden="true"` and the full text is in a
-  visually-hidden `<span data-ellipsis-full-text>`; screen readers read the full text, but
-  `element.textContent` contains both strings.
-- The auto `id` uses React 18+ `useId()`. On React 16.14/17 pass `id` yourself to get `aria-controls`.
+- With JS truncation the visible shortened string is `aria-hidden="true"` and `user-select: none`, and
+  the full text is in a visually-hidden `<span data-ellipsis-full-text>`. Screen readers read the
+  full text once, and copy/paste of the element yields the full text. `element.textContent` /
+  `innerText` contain both strings.
+- The auto `id` comes from `useId()` (its format differs between React versions, e.g. `:r0:`,
+  `«r0»`, `_r_0_`): never hard-code it.
+- React 16.14/17 have no `useId()`: pass `id` yourself to get `aria-controls`.
 
 ## `useTruncation(ref, options?)`
 
@@ -131,8 +144,9 @@ function useTruncation<T extends HTMLElement = HTMLElement>(
   the element yourself (CSS `line-clamp`, `text-overflow: ellipsis` + `white-space: nowrap`,
   `max-height` + `overflow: hidden`, …).
 - Re-measures on `ResizeObserver` (falls back to the owner window's `resize`), on
-  `document.fonts` `loadingdone` (web fonts swapping in), and when `maxLines`, `contentKey`,
-  `streaming` or `disabled` change.
+  `document.fonts` `loadingdone` (web fonts swapping in; coalesced to one animation frame), and when
+  `maxLines`, `contentKey`, `streaming` or `disabled` change. Pass a primitive `contentKey` (the
+  text), not a freshly created array/object, or every render re-measures.
 - `hasMeasured` is `false` until the element has a non-zero box (e.g. inside `display: none`).
 - Call `measure()` after changes the observers cannot see (e.g. a CSS transition finished).
 
@@ -146,6 +160,11 @@ With `streaming={true}`:
 - when `streaming` flips to `false` a synchronous final measurement runs (and JS modes run once).
 
 Pass the live flag from your chat SDK (e.g. `status === 'streaming'`), not a constant `true`.
+
+`<Ellipsis>` re-measures when the content changes (text, element structure, primitive props of
+child components), not on every parent render, so a long chat history does not force one layout
+per message per token. Component children with object/function props (e.g. `components={…}`)
+cannot be compared and are re-measured on every render, as before.
 
 ## Recipes
 
@@ -181,6 +200,42 @@ export function AssistantMessage({ text, isStreaming }: { text: string; isStream
 
 If the message is rendered Markdown (elements as children), it is end-clamped with CSS and links
 stay clickable.
+
+### Vercel AI SDK 5 (`useChat`)
+
+```tsx
+import { useChat } from '@ai-sdk/react';
+import { Ellipsis } from 'react-text-ellipsis-clamp';
+
+export function Chat() {
+  const { messages, status } = useChat();
+  return messages.map((message, index) => {
+    const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+    const isStreaming = status === 'streaming' && index === messages.length - 1;
+    return (
+      <Ellipsis
+        key={message.id}
+        maxLines={message.role === 'user' ? 6 : 12} // collapse long pasted prompts harder
+        expandable
+        streaming={isStreaming}
+      >
+        {text}
+      </Ellipsis>
+    );
+  });
+}
+```
+
+### File name in a flex row (table cell, list item)
+
+```tsx
+<div style={{ display: 'flex', gap: 8 }}>
+  <FileIcon />
+  <Ellipsis as="span" mode="middle" maxLines={1} tooltip style={{ flex: '1 1 0', minWidth: 0 }}>
+    {fileName}
+  </Ellipsis>
+</div>
+```
 
 ### Agent tool-call log line / file path
 
@@ -218,23 +273,101 @@ return (
 
 ### Testing (Jest / Vitest + jsdom)
 
-jsdom has no layout, so `scrollHeight`/`clientHeight` are `0` and nothing is truncated. Mock them:
+jsdom has no layout: every size is `0`, so the component treats the element as "not measured yet".
+Without mocks, `<Ellipsis expandable>` therefore **does** render the "Show more" button (it is shown
+until a measurement says the text fits, same as during SSR), but never sets `data-truncated`, and
+JS modes render the full text. Mock sizes to test the truncated state:
 
 ```ts
 Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 40 });
 Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 120 });
-// now <Ellipsis expandable> renders the "Show more" button and data-truncated="true"
+// now <Ellipsis expandable> has data-truncated="true" and the "Show more" button.
+// To test that the toggle hides when text fits, make scrollHeight <= clientHeight + 1.
 ```
+
+For JS modes also mock `clientWidth`, `offsetWidth` and a `scrollWidth` that grows with the text
+(see `__tests__/deep-pass.test.tsx` in the repo). Read the visible text from the
+`[aria-hidden="true"]` span; `[data-ellipsis-full-text]` holds the full text.
 
 ## Pitfalls
 
 - Do not wrap the sibling toggle in your own `overflow: hidden` + `line-clamp` container.
 - `mode="middle" | "start"`, `wordBoundary`, `inlineToggle` need plain-text children.
-- For JS modes inside flex rows give the element room to shrink (`min-width: 0`, `flex: 1`) —
-  it measures its own width.
+- JS modes measure the element's own width. Inside flex rows use `flex: 1 1 0; min-width: 0` (or a
+  width): an auto-width flex item / `inline-block` / `float` shrinks to the truncated text and never
+  grows back.
+- JS modes on inline tags (`as="span"`) render `display: block`; keep it inline with
+  `style={{ display: 'inline-block', width }}`.
 - `ellipsisText` does not affect `mode="end"` without `wordBoundary`/`inlineToggle` (CSS draws `…`).
 - `tooltip` uses the native `title` attribute (not shown on touch devices).
 - `maxLines` on `useTruncation` does not apply any CSS.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `ERR_MODULE_NOT_FOUND ... react/jsx-runtime` with React 16/17 | Fixed in 1.8.0 (bundles no longer import `react/jsx-runtime`). Upgrade. |
+| `as="span" mode="middle"` never truncates | Fixed in 1.8.0 (inline tags get `display: block` in JS modes). On older versions use a block tag. |
+| Copying a truncated file name pastes it twice | Fixed in 1.8.0 (copy yields the full text). |
+| JS-truncated text stays short after the container grows | Shrink-to-fit parent: use `flex: 1 1 0; min-width: 0` or a width. |
+| "Show more" is visible in jsdom tests | Expected without size mocks (see Testing). |
+| No `data-truncated` on a plain clamp | Measurement is opt-in: add `expandable`, `tooltip` or `onTruncateChange`. |
+| Text over-truncated with `hyphens: auto` | Fixed in 1.8.0 (probe copies the nearest `lang`). |
+
+## Migrating from other packages (prop maps)
+
+Prop names below were checked against each package's npm README (December 2026). Items marked
+*(source)* come from the package's source code because its README does not document them.
+
+### `react-truncate` (`<Truncate>`)
+
+| `react-truncate` | `react-text-ellipsis-clamp` |
+| --- | --- |
+| `lines={3}` | `maxLines={3}` |
+| `lines={false}` (no clipping) | `expanded` (controlled) |
+| `ellipsis={<span>… <a>Read more</a></span>}` | `expandable` + `expandText` / `renderToggle` (+ `inlineToggle` for plain text) |
+| `trimWhitespace` | built in for JS modes; not applicable to the CSS clamp |
+| `width={300}` | not needed (`ResizeObserver`); set a CSS `width` if you want a fixed one |
+| `onTruncate={(t) => …}` (called on every render) | `onTruncateChange={(t) => …}` (once per change) |
+
+### `react-lines-ellipsis` (`<LinesEllipsis>`)
+
+| `react-lines-ellipsis` | `react-text-ellipsis-clamp` |
+| --- | --- |
+| `text='…'` | `children` |
+| `maxLine={3}` | `maxLines={3}` |
+| `ellipsis='...'` | `ellipsisText='...'` in JS modes; the CSS clamp draws `…` |
+| `basedOn='words'` | `wordBoundary` |
+| `trimRight` | built in |
+| `component='p'` | `as='p'` |
+| `onReflow={({ clamped }) => …}` | `onTruncateChange={(clamped) => …}` |
+| `isClamped()` (instance method) | `useTruncation(ref).isTruncated` or `onTruncateChange` |
+| `responsiveHOC()` | not needed (`ResizeObserver` built in) |
+| `HTMLEllipsis` + `unsafeHTML` | pass JSX children (the CSS end clamp keeps markup; HTML strings are not accepted) |
+
+### `react-truncate-markup` (`<TruncateMarkup>`)
+
+| `react-truncate-markup` | `react-text-ellipsis-clamp` |
+| --- | --- |
+| `lines={2}` | `maxLines={2}` |
+| JSX children | JSX children (CSS end clamp, markup preserved) |
+| `ellipsis` (string / JSX / function) | `expandable` + `renderToggle`; JS modes use `ellipsisText` (string only) |
+| `tokenize='words'` | `wordBoundary` (plain-text children) |
+| `onTruncate={(wasTruncated) => …}` (mount only) | `onTruncateChange={(isTruncated) => …}` (every change) |
+| `lineHeight` | not needed (read from the computed style) |
+| `<TruncateMarkup.Atom>` | no equivalent (the CSS clamp never splits elements) |
+
+### `react-text-truncate` (`<TextTruncate>`)
+
+| `react-text-truncate` | `react-text-ellipsis-clamp` |
+| --- | --- |
+| `text='…'` | `children` |
+| `line={1}` | `maxLines={1}` |
+| `element='span'` | `as='span'` |
+| `truncateText='…'` | `ellipsisText='…'` (JS modes) |
+| `textTruncateChild={<a href='#'>Read on</a>}` | `expandable` + `inlineToggle` (+ `expandText` / `renderToggle`) |
+| `onTruncated` *(source)* | `onTruncateChange` |
+| `containerClassName` *(source)* | `className` |
 
 ## Security
 

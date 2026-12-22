@@ -2,6 +2,54 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
+### Fixes
+- **React 16.14 / 17 ESM:** the ESM bundle imported the bare specifier `react/jsx-runtime`, which
+  React 16/17 cannot resolve under Node ESM or webpack `.mjs` (no `exports` map; `ERR_MODULE_NOT_FOUND`).
+  Both bundles now use classic `React.createElement` and import only `react`. `scripts/verify-dist.mjs`
+  guards the build, and CI smoke-tests the packed tarball with React 16.14, 17, 18 and 19.
+- **JS modes on inline tags:** `mode="middle" | "start"`, `wordBoundary` and `inlineToggle` never truncated
+  with `as="span"` (or `a`, `code`, `em`, …). An inline box reports zero sizes and is not observed by
+  `ResizeObserver`.
+- **Copy / paste of JS-truncated text** returned the shortened and the full string glued together. The
+  visible shortened copy is now `user-select: none`, so a selection copies the full text exactly once.
+  Screen-reader output is unchanged.
+- **Language-aware measurement:** the off-screen probe now copies the nearest `lang` / `dir` (plus
+  `text-wrap-style` and `hyphenate-character`). With `hyphens: auto` in a `lang="de"` block on an English page,
+  `mode="start"` kept 28 of 53 fitting characters.
+- **Performance:** array / element children (`{n} items`, Markdown trees) were re-measured with a forced
+  synchronous layout on every parent render. Re-measurement now follows a content signature. Children
+  are always rendered as given; component children with object/function props keep the old behaviour.
+- **Performance:** web-font `loadingdone` re-measurements are coalesced to one `requestAnimationFrame` per
+  instance and cancelled on unmount (they ran a synchronous measurement in every mounted instance).
+
+### Behaviour changes (JS modes only)
+- Inline tags (`span`, `a`, `code`, `em`, `strong`, `small`, `label`, `time`, …) render with `display: block`
+  in JS modes, because that combination could not truncate before. Your own `style.display` wins (e.g.
+  `inline-block` with a width).
+- JS modes add `min-width: 0`, so flex and grid items can shrink below the full text. Your own `style` wins.
+  Inside a flex row use `flex: 1 1 0; min-width: 0` (or a width). An auto-width flex item, `inline-block` or
+  `float` shrinks to the truncated text and does not grow back.
+
+### Features
+- **`data-expanded="true"`** on the element while expanded (controlled or uncontrolled), next to
+  `data-truncated`. Passing `data-expanded` yourself overrides it.
+
+### Docs, AI & tooling
+- Migration guide with verified prop maps from `react-truncate`, `react-lines-ellipsis`,
+  `react-truncate-markup` and `react-text-truncate` (GUIDE, `llms-full.txt`).
+- AI SDK chat recipe (`status === 'streaming'`), troubleshooting entries for agents, corrected jsdom testing
+  notes, refreshed comparison table (adds `react-show-more-text`, weekly downloads, December 2026).
+- `examples/basic-usage.html` now loads the built package. It used to contain a stale hand-written copy
+  of the component.
+- CI: Node 18 + 24 consumer smoke job (React 16.14, 17, 18, 19); publint and attw; `npm ci` with a
+  committed lockfile; actions pinned by SHA; the release workflow runs the checks first. The development
+  test suite needs Node >= 20 (the patched jsdom parser `parse5@8` is ESM-only); the published package
+  still supports Node >= 18.
+- Dev-dependency advisories (parse5, glob, minimatch) fixed with `overrides` (`npm audit`: 0).
+- Bundles: ~4.50 kB ESM / ~4.48 kB CJS gzipped (budget 4.5 kB), up from 4.01 / 4.10 kB.
+
 ## [1.7.0] - 2026-12-21
 
 ### Fixes

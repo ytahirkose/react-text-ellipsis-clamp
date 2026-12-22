@@ -5,7 +5,7 @@ description: Use when truncating multiline text, filenames/hashes/URLs (middle/s
 
 # react-text-ellipsis-clamp
 
-Lightweight (~4 kB gzipped), zero-dependency React component (`<Ellipsis>`) and headless hook (`useTruncation`) supporting React 16.14–19, RSC (`"use client";`), and SSR.
+Lightweight (~4.5 kB gzipped), zero-dependency React component (`<Ellipsis>`) and headless hook (`useTruncation`) supporting React 16.14–19, RSC (`"use client";`), and SSR.
 
 ## Decision Guide
 
@@ -15,7 +15,8 @@ Lightweight (~4 kB gzipped), zero-dependency React component (`<Ellipsis>`) and 
 - **Whole-word cuts or inline `"… Show more"` on the last line**: add `wordBoundary` and/or `inlineToggle` (requires plain string/number children).
 - **LLM / AI token streaming**: pass `streaming={isStreaming}` so updates stay on zero-jitter CSS `line-clamp` and coalesce overflow checks via `requestAnimationFrame`, then settle with an immediate final measurement when `isStreaming` turns `false`.
 - **Custom toggle**: `renderToggle={({ toggleProps, expanded }) => <button {...toggleProps}>…</button>}` (keeps `aria-expanded` / `aria-controls`).
-- **Fade or style only while clipped**: target `[data-truncated]` in CSS.
+- **Fade or style only while clipped / expanded**: target `[data-truncated]` / `[data-expanded]` in CSS (overflow is measured only with `expandable`, `tooltip`, `onTruncateChange` or a JS mode).
+- **Migrating from `react-truncate`, `react-lines-ellipsis`, `react-truncate-markup` or `react-text-truncate`**: see the prop maps in `llms-full.txt` ("Migrating from other packages").
 - **Custom layout / Tailwind `line-clamp-*` without `<Ellipsis>`**: use `useTruncation(ref, { maxLines, streaming, contentKey, onTruncateChange })`.
 
 ## Key Recipes
@@ -76,6 +77,8 @@ export function ClampedSummary({ text }: { text: string }) {
 - `mode="middle"`, `mode="start"`, `wordBoundary`, and `inlineToggle` flatten to plain text, so rich JSX children automatically fall back to the CSS end clamp with a sibling toggle below (and log a dev warning).
 - Keep `onTruncateChange` handlers lightweight; the library already guarantees StrictMode-safe single firing per transition.
 - When JS truncation shortens text, the visible text is `aria-hidden="true"` and the full text lives in `<span data-ellipsis-full-text>`. Query visible text by ignoring `[data-ellipsis-full-text]` in tests.
-- jsdom has no layout: mock `clientHeight`/`scrollHeight` on `HTMLElement.prototype` to test truncated states.
+- jsdom has no layout: without mocks the "Show more" toggle is rendered (not measured yet) but `data-truncated` is never set. Mock `clientHeight`/`scrollHeight` on `HTMLElement.prototype` to test truncated states.
+- JS modes measure the element's own width. In a flex row pass `style={{ flex: '1 1 0', minWidth: 0 }}`; inline tags (`as="span"`) automatically render `display: block` in JS modes.
+- Copying JS-truncated text yields the full text (the visible shortened copy is `user-select: none`).
 - Full reference: `node_modules/react-text-ellipsis-clamp/llms-full.txt`.
 - Do not add `overflow: hidden` wrappers around sibling toggle buttons; `<Ellipsis>` renders sibling toggles outside the clamped element specifically to avoid clipping.

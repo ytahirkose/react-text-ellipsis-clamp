@@ -97,6 +97,9 @@ const App: React.FC = () => {
           text="Streaming answers stay on the zero-jitter CSS clamp while tokens arrive; once the stream ends a final measurement decides whether the toggle is needed."
           isStreaming={false}
         />
+
+        <h2>File name in a flex row (middle truncation on a span)</h2>
+        <FileRow name="quarterly-financial-report-q4-2026-audited-final-signed.pdf" />
       </section>
     </div>
   );
@@ -119,6 +122,21 @@ export function ChatMessage({ text, isStreaming }: { text: string; isStreaming: 
     >
       {text}
     </Ellipsis>
+  );
+}
+
+/**
+ * `as="span"` works in JS modes (it renders `display: block`); `flex: 1 1 0` + `minWidth: 0` lets the
+ * name shrink and grow with the row. Copying the truncated name copies the full name.
+ */
+export function FileRow({ name }: { name: string }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 320 }}>
+      <span aria-hidden="true">📄</span>
+      <Ellipsis as="span" mode="middle" maxLines={1} tooltip style={{ flex: '1 1 0', minWidth: 0 }}>
+        {name}
+      </Ellipsis>
+    </div>
   );
 }
 

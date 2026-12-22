@@ -12,7 +12,6 @@
       "imports": {
         "react": "https://esm.sh/react@19.1.1",
         "react/": "https://esm.sh/react@19.1.1/",
-        "react/jsx-runtime": "https://esm.sh/react@19.1.1/jsx-runtime",
         "react-dom": "https://esm.sh/react-dom@19.1.1",
         "react-dom/": "https://esm.sh/react-dom@19.1.1/",
         "react-dom/client": "https://esm.sh/react-dom@19.1.1/client"
@@ -400,6 +399,21 @@
       font-size: 0.86rem;
     }
 
+    .file-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+
+    .stream-bubble[data-expanded] {
+      outline: 1px dashed var(--border);
+      outline-offset: 4px;
+    }
+
     .stream-bubble[data-truncated] {
       -webkit-mask-image: linear-gradient(#000 60%, transparent);
       mask-image: linear-gradient(#000 60%, transparent);
@@ -419,8 +433,8 @@
       <div class="brand">
         <div class="brand-row">
           <h1>react-text-ellipsis-clamp</h1>
-          <span class="pill accent">v1.7.0</span>
-          <span class="pill ok">~4.1 KB gzipped · 0 deps</span>
+          <span class="pill accent">v1.8.0</span>
+          <span class="pill ok">~4.5 KB gzipped · 0 deps</span>
           <span class="pill" id="runtime-badge">Initializing...</span>
         </div>
         <p class="subtitle">
@@ -495,7 +509,7 @@
         }, [running]);
         return h('section', { className: 'card' },
           h('div', { className: 'card-title' },
-            h('span', null, 'LLM Streaming · toggleProps · data-truncated'),
+            h('span', null, 'LLM Streaming · toggleProps · data-truncated / data-expanded'),
             h('button', {
               type: 'button',
               className: 'btn',
@@ -516,11 +530,54 @@
             '  renderToggle={({ toggleProps, expanded }) => (\n' +
             '    <button {...toggleProps}>{expanded ? "Collapse" : "Read full answer"}</button>\n' +
             '  )}>\n  {answer}\n</Ellipsis>\n\n' +
-            '/* CSS: fade only while clipped */\n' +
-            '.stream-bubble[data-truncated] { mask-image: linear-gradient(#000 60%, transparent); }'
+            '/* CSS: fade only while clipped, outline while expanded */\n' +
+            '.stream-bubble[data-truncated] { mask-image: linear-gradient(#000 60%, transparent); }\n' +
+            '.stream-bubble[data-expanded] { outline: 1px dashed; }'
           )
         );
       }
+      // 1.8: JS modes on inline tags (`as="span"`) inside a flex row; copy yields the full name.
+      const FILES = [
+        'quarterly-financial-report-q4-2026-audited-final-signed.pdf',
+        'sha256-9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.tar.gz',
+        '/workspace/packages/app/src/components/forms/inputs/TextField.tsx'
+      ];
+      function FileRowsCard() {
+        const [rowWidth, setRowWidth] = useState(320);
+        return h('section', { className: 'card' },
+          h('div', { className: 'card-title' },
+            h('span', null, 'File names in flex rows · as="span" · copy = full text')
+          ),
+          h('label', { className: 'mono-sample' },
+            'Row width: ' + rowWidth + 'px ',
+            h('input', {
+              type: 'range', min: 160, max: 640, value: rowWidth,
+              onChange: (event) => setRowWidth(Number(event.target.value))
+            })
+          ),
+          FILES.map((name, index) =>
+            h('div', { key: name, className: 'file-row', style: { width: rowWidth } },
+              h('span', { 'aria-hidden': true }, index === 2 ? '🗂️' : '📄'),
+              h(Ellipsis, {
+                as: 'span',
+                mode: index === 2 ? 'start' : 'middle',
+                maxLines: 1,
+                tooltip: true,
+                style: { flex: '1 1 0', minWidth: 0 }
+              }, name)
+            )
+          ),
+          h('pre', { className: 'code' },
+            '<div style={{ display: "flex" }}>\n' +
+            '  <Icon />\n' +
+            '  <Ellipsis as="span" mode="middle" maxLines={1} tooltip\n' +
+            '    style={{ flex: "1 1 0", minWidth: 0 }}>{fileName}</Ellipsis>\n' +
+            '</div>\n\n' +
+            '/* Select + copy a truncated name: you get the full name. */'
+          )
+        );
+      }
+
       runtimeBadge.textContent = 'Live React 19 + dist/index.mjs';
       runtimeBadge.className = 'pill ok';
 
@@ -843,6 +900,8 @@
             ),
 
             h(StreamingCard),
+
+            h(FileRowsCard),
 
             // Generated JSX Code
             h('section', { className: 'card' },
