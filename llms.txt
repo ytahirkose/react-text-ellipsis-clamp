@@ -2,7 +2,7 @@
 
 > Lightweight, zero-dependency React component and headless hook for CSS multiline `line-clamp`, grapheme-safe middle/start truncation, inline expand/collapse toggles, LLM streaming-safe updates, and `ResizeObserver` overflow detection.
 
-- Version: 1.8.1
+- Version: 1.8.2
 - Peer dependency: `react >= 16.14.0` (unit tests on React 18 and 19; packed-tarball ESM/CJS/SSR smoke test on React 16.14, 17, 18, 19 and Node 18, 24, 26)
 - Runtime dependencies: 0
 - Bundle size: ~4.5 kB gzipped ESM (`dist/index.mjs`) and CJS (`dist/index.cjs`); the only import is `react` (classic `createElement`, no `react/jsx-runtime`)

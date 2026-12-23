@@ -4,7 +4,7 @@ Guidelines for coding agents working in `react-text-ellipsis-clamp`.
 
 ## Commands
 
-Development needs Node.js >= 20 (CI tests 22, 24 and 26; jsdom's patched `parse5@8` is ESM-only and the terser plugin's `serialize-javascript` uses the global `crypto`); the published package supports Node >= 18.
+Development needs Node.js >= 20.19 (ESLint 10; CI tests 22, 24 and 26; jsdom's patched `parse5@8` is ESM-only and the terser plugin's `serialize-javascript` uses the global `crypto`); the published package supports Node >= 18.
 Install with `npm ci` (the lockfile is committed; CI uses `npm ci --ignore-scripts`, no dependency needs its install script).
 
 - Typecheck: `npm run typecheck`

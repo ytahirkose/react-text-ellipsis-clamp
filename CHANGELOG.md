@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-23
+
+### Fixes
+- **JS modes over-truncated text containing emoji or other fallback-font glyphs.** With `line-height: normal`
+  (the browser default) a line holding a glyph from a fallback font (color emoji, some CJK / Arabic glyphs) is
+  taller than the reference line the probe measures, so it was counted as an extra line: `mode="middle"`
+  `maxLines={1}` on `🎉 party-photos-….jpg` rendered only `...`, and `wordBoundary` / `inlineToggle` / `start`
+  cut far earlier than needed. The probe now pins its line height to the measured single-line height (line
+  height does not change where text wraps). Pixel `line-height` values behave exactly as before.
+
+### Tooling
+- ESLint 10.17.0, `@eslint/js` 10.0.1 and `globals` 17.15.0 (adopted together; config unchanged),
+  `@rollup/plugin-commonjs` 29.1.2. All published more than 7 days ago; the built `dist` is byte-identical.
+- TypeScript 7 is not adopted: it ships no JavaScript compiler API, so `@rollup/plugin-typescript`, `ts-jest`
+  and `typescript-eslint` cannot use it. Dependabot now ignores TypeScript majors and groups ESLint-family majors.
+- `overrides`: the minimatch override now also excludes 11.0.8–11.0.9 (GHSA-3924-r96c-gp9w); the lockfile
+  already resolved fixed versions.
+
 ## [1.8.1] - 2026-12-22
 
 ### Fixes

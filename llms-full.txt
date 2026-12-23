@@ -4,7 +4,7 @@
 > text clamping: CSS `line-clamp`, grapheme-safe middle/start truncation, accessible
 > "Show more / Show less" toggles, LLM token-streaming mode, and overflow detection.
 
-- Version: 1.8.1
+- Version: 1.8.2
 - Install: `npm install react-text-ellipsis-clamp`
 - Peer dependency: `react >= 16.14.0`. CI: unit tests on React 18 and 19; the packed tarball is imported
   (ESM + CJS) and server-rendered with React 16.14, 17, 18 and 19 on Node 18, 24 and 26. Runtime dependencies: 0.
@@ -317,6 +317,7 @@ For JS modes also mock `clientWidth`, `offsetWidth` and a `scrollWidth` that gro
 | No `data-truncated` on a plain clamp | Measurement is opt-in: add `expandable`, `tooltip` or `onTruncateChange`. |
 | Text over-truncated with `hyphens: auto` | Fixed in 1.8.0 (probe copies the nearest `lang`). |
 | `TypeError: el.getClientRects is not a function` (test renderer / DOM shim, JS modes) | Fixed in 1.8.1. Upgrade. |
+| JS mode shows only `...` (or far too little) for text with an emoji / fallback-font glyph | Fixed in 1.8.2 (with `line-height: normal` the taller line counted as an extra line). On older versions set a pixel `line-height`. |
 
 ## Migrating from other packages (prop maps)
 

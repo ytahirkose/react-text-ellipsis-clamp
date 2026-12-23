@@ -38,5 +38,5 @@ We aim to acknowledge reports within 72 hours and provide a remediation plan or 
 ## Release Integrity
 
 - The release workflow only releases commits on `main`, builds with a read-only token, without caches and with `npm ci --ignore-scripts`, packs the tarball right after the build (before tests run) and records its SHA-256, which the publish job re-checks.
-- Publishing uses npm trusted publishing (GitHub Actions OIDC, no long-lived npm token) from the protected `npm` GitHub environment, with a provenance attestation, once enabled by the maintainer; verify with `npm audit signatures`. Releases up to 1.8.0 were published manually and carry no provenance.
+- Publishing uses npm trusted publishing (GitHub Actions OIDC, no long-lived npm token) from the protected `npm` GitHub environment, with a provenance attestation, once enabled by the maintainer; verify with `npm audit signatures`. Releases up to 1.8.1 were published manually and carry no provenance.
 - GitHub Actions are pinned by commit SHA; Dependabot proposes npm and Actions updates after a 7-day cooldown.
