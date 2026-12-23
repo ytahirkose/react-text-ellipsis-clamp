@@ -9,9 +9,20 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
+      # ESLint majors must move together (@eslint/js and typescript-eslint peer-depend on eslint).
+      # A dependency goes to the first group that matches, so this one only takes majors.
+      eslint:
+        patterns: ['eslint', '@eslint/*', 'globals', 'typescript-eslint', '@typescript-eslint/*']
+        update-types: [major]
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # TypeScript 7 (native compiler) ships no JavaScript compiler API yet: @rollup/plugin-typescript,
+      # ts-jest and typescript-eslint cannot run on it (`npm ci` fails with ERESOLVE). Revisit when
+      # the build/test toolchain supports it.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     versioning-strategy: increase-if-necessary
 
   - package-ecosystem: github-actions
