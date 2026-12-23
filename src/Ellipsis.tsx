@@ -607,6 +607,10 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
               : Number.isFinite(parsedLineH) && parsedLineH > 0
                 ? parsedLineH
                 : 0;
+          // Pin the measured line height: with `line-height: normal` a line holding a fallback-font
+          // glyph (emoji, some CJK / Arabic) is taller than the "M" line, which counted as an extra
+          // line and over-truncated. Line height never changes where text wraps.
+          if (probeLineH > 0) probe.style.lineHeight = `${probeLineH}px`;
 
           let toggleProbeNode: HTMLElement | null = null;
           let spaceNode: Text | null = null;
