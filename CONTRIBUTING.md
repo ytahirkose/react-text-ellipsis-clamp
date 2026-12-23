@@ -111,16 +111,24 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
 2. Update `CHANGELOG.md` with new features/fixes
 3. Merge to `main`, then tag that commit `v<x.y.z>` and push the tag
 4. The Release workflow (`.github/workflows/release.yml`):
-   - `verify`: read-only token, no cache, `npm ci --ignore-scripts`, checks that the tag matches
-     `package.json`, runs typecheck, lint, tests, build and size check, then `npm pack`;
-   - `publish`: publishes that exact tarball with **npm trusted publishing** (OIDC, npm >= 11.5.1) and
-     `--provenance`. No npm token is stored in the repository;
-   - `release`: creates the GitHub release.
+   - `verify`: read-only token, no cache, checks that the tagged commit is on `main` and that the tag matches
+     `package.json`, runs `npm ci --ignore-scripts` and the build, packs and uploads the tarball (its SHA-256 is
+     written to the job summary) **before** running the size check, typecheck, lint and tests;
+   - `publish`: re-checks the tarball's SHA-256 and publishes that exact file with **npm trusted publishing**
+     (OIDC, npm >= 11.5.1) and `--provenance` — dist-tag `next` for prereleases (`x.y.z-beta.1`), `latest`
+     otherwise. If the version is already on npm it skips with a notice. No npm token is stored anywhere;
+   - `release`: creates the GitHub release (marked as prerelease for prerelease versions) once `verify` passed
+     and `publish` succeeded or was skipped.
 
-One-time setup for trusted publishing (maintainer): on npmjs.com → package → Settings → Trusted publisher,
-add GitHub Actions with repository `ytahirkose/react-text-ellipsis-clamp`, workflow `release.yml` and
-environment `npm`; then set the repository variable `NPM_TRUSTED_PUBLISHING` to `true`. Until that variable
-is set the `publish` job is skipped.
+One-time setup for trusted publishing (maintainer, all steps required):
+1. GitHub → Settings → Environments → `npm`: deployment branches and tags → "Selected" with the tag rule `v*`,
+   and add yourself as a required reviewer (each publish then waits for your approval).
+2. GitHub → Settings → Rules → new tag ruleset for `v*`: restrict creation, update and deletion to maintainers.
+3. npmjs.com → package → Settings → Trusted publisher → GitHub Actions: repository
+   `ytahirkose/react-text-ellipsis-clamp`, workflow `release.yml`, **environment `npm`** (mandatory: a tag push
+   runs the workflow file from the tagged commit, so the protected environment is what binds publishing to
+   an approved release). Then set publishing access to "Require two-factor authentication and disallow tokens".
+4. Set the repository variable `NPM_TRUSTED_PUBLISHING` to `true`. Until then the `publish` job is skipped.
 
 Fallback (trusted publishing not configured): publish manually from a clean checkout of the tag with
 `npm publish` (`prepublishOnly` runs typecheck, lint, tests and build). Such releases have no provenance.

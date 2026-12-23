@@ -11,10 +11,12 @@
   minimal DOM shims. The measurement is now skipped as in 1.7.0.
 
 ### Security & supply chain
-- Release workflow: no dependency cache, `npm ci --ignore-scripts`, tag/version check, and a gated
-  **npm trusted publishing** job (GitHub OIDC, provenance, no npm token) that publishes the tarball built and
-  tested in the read-only job. It stays off until the maintainer configures the trusted publisher and sets
-  `NPM_TRUSTED_PUBLISHING=true`; manual `npm publish` remains the documented fallback.
+- Release workflow: no dependency cache, `npm ci --ignore-scripts`, tag/version and "tag is on `main`" checks,
+  the tarball is packed before tests run and its SHA-256 recorded, and a gated **npm trusted publishing** job
+  (GitHub OIDC, protected `npm` environment, provenance, no npm token) publishes exactly that tarball (`next`
+  dist-tag for prereleases; skips if the version already exists). The GitHub release is created only when
+  publishing succeeded or was skipped. Publishing stays off until the maintainer configures the trusted
+  publisher and sets `NPM_TRUSTED_PUBLISHING=true`; manual `npm publish` remains the documented fallback.
 - Demo deployment split into a read-only build job and a deploy-only job (Pages / OIDC permissions no longer
   reach `npm ci` or the build).
 - GitHub Actions upgraded to their Node 24 majors and pinned by SHA (checkout v7, setup-node v7,

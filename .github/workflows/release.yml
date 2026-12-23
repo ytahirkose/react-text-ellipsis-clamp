@@ -13,20 +13,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Runs untrusted dev-dependency code (npm ci, tests, build) with a read-only token and no cache
-  # (a cache shared with branch builds could be poisoned). Produces the exact tarball to publish.
+  # Runs untrusted dev-dependency code with a read-only token and no cache (a cache shared with
+  # branch builds could be poisoned). The tarball is packed right after the build, before tests and
+  # linters run, and its SHA-256 is recorded; the publish job re-checks it.
   verify:
     name: Verify and pack
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      name: ${{ steps.meta.outputs.name }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
 
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+        fetch-depth: 0
+
+    - name: Check that the tagged commit is on main
+      run: |
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          echo "::error::Tagged commit $GITHUB_SHA is not an ancestor of origin/main" >&2
+          exit 1
+        fi
 
     - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -34,31 +49,48 @@ jobs:
         node-version: 24
         package-manager-cache: false
 
-    - name: Install dependencies
-      run: npm ci --ignore-scripts
-
     - name: Check that the tag matches package.json
+      id: meta
       env:
         TAG: ${{ github.ref_name }}
       run: |
-        version="v$(node -p "require('./package.json').version")"
-        if [ "$TAG" != "$version" ]; then
-          echo "Tag $TAG does not match package.json $version" >&2
+        name="$(node -p "require('./package.json').name")"
+        version="$(node -p "require('./package.json').version")"
+        if [ "$TAG" != "v$version" ]; then
+          echo "::error::Tag $TAG does not match package.json v$version" >&2
           exit 1
         fi
+        case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+        {
+          echo "name=$name"
+          echo "version=$version"
+          echo "prerelease=$prerelease"
+        } >> "$GITHUB_OUTPUT"
 
-    - name: Verify (typecheck, lint, tests, build, size)
-      run: |
-        npm run typecheck
-        npm run lint
-        npm test
-        npm run build
-        npm run size:check
+    - name: Install dependencies
+      run: npm ci --ignore-scripts
+
+    - name: Build
+      run: npm run build
 
     - name: Pack
+      id: pack
       run: |
         mkdir -p release
         npm pack --pack-destination release
+        tarball="$(cd release && ls -1 -- *.tgz)"
+        sha256="$(sha256sum "release/$tarball" | cut -d' ' -f1)"
+        {
+          echo "tarball=$tarball"
+          echo "sha256=$sha256"
+        } >> "$GITHUB_OUTPUT"
+        {
+          echo "### Package tarball"
+          echo ""
+          echo "| File | SHA-256 |"
+          echo "| --- | --- |"
+          echo "| \`$tarball\` | \`$sha256\` |"
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload tarball
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -68,10 +100,18 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
+    - name: Verify (size, typecheck, lint, tests)
+      run: |
+        npm run size:check
+        npm run typecheck
+        npm run lint
+        npm test
+
   # npm trusted publishing (OIDC) with provenance. Inert until the owner configures the trusted
-  # publisher on npmjs.com and sets the repository variable NPM_TRUSTED_PUBLISHING to 'true'
-  # (see CONTRIBUTING.md). No long-lived npm token is used. Publishes the tarball built and tested
-  # above; it checks out, installs and runs nothing from the repository.
+  # publisher with environment `npm` on npmjs.com, protects that GitHub environment and sets the
+  # repository variable NPM_TRUSTED_PUBLISHING to 'true' (see CONTRIBUTING.md). No long-lived npm
+  # token is used. Publishes the tarball packed above after re-checking its SHA-256; it checks out,
+  # installs and runs nothing from the repository.
   publish:
     name: Publish to npm
     needs: verify
@@ -102,13 +142,39 @@ jobs:
         name: package-tarball
         path: release
 
+    - name: Check tarball SHA-256
+      env:
+        TARBALL: ${{ needs.verify.outputs.tarball }}
+        EXPECTED: ${{ needs.verify.outputs.sha256 }}
+      run: |
+        actual="$(sha256sum "release/$TARBALL" | cut -d' ' -f1)"
+        if [ -z "$EXPECTED" ] || [ "$actual" != "$EXPECTED" ]; then
+          echo "::error::SHA-256 mismatch for $TARBALL: expected $EXPECTED, got $actual" >&2
+          exit 1
+        fi
+        echo "SHA-256 OK: $actual"
+
     - name: Publish with provenance
-      run: npm publish release/*.tgz --provenance --access public
+      env:
+        NAME: ${{ needs.verify.outputs.name }}
+        VERSION: ${{ needs.verify.outputs.version }}
+        PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        TARBALL: ${{ needs.verify.outputs.tarball }}
+      run: |
+        if [ "$(npm view "$NAME@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+          echo "::notice::$NAME@$VERSION is already on npm; skipping publish."
+          exit 0
+        fi
+        tag=latest
+        if [ "$PRERELEASE" = "true" ]; then tag=next; fi
+        npm publish "release/$TARBALL" --provenance --access public --tag "$tag"
 
   # Only this job can write to the repository. It installs and runs nothing from the repository.
+  # Runs when verify succeeded and publish succeeded or was skipped (trusted publishing not enabled).
   release:
     name: Create GitHub Release
-    needs: verify
+    needs: [verify, publish]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.publish.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -119,3 +185,4 @@ jobs:
       uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
       with:
         generate_release_notes: true
+        prerelease: ${{ needs.verify.outputs.prerelease == 'true' }}
