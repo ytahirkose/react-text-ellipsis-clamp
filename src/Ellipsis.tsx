@@ -501,6 +501,10 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         : hookTruncation.hasMeasured
       : true;
 
+    const showToggle =
+      expandable &&
+      (alwaysShowToggle || (hasContent && (isExpanded || !effectiveHasMeasured || isTruncated)));
+
     // Notify truncation changes from an effect (never from inside a state updater, which React
     // may invoke twice in StrictMode / concurrent rendering).
     useTruncateReporter(isTruncated, onTruncateChange);
@@ -738,7 +742,8 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       expandLabelText,
       toggleClassName,
       toggleStyleKey,
-      hasContent
+      hasContent,
+      showToggle
     ]);
 
     const Tag = as as React.ElementType;
@@ -780,9 +785,6 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           : undefined);
 
     const contentId = id ?? (expandable && !effectiveInlineToggle ? autoId : undefined);
-    const showToggle =
-      expandable &&
-      (alwaysShowToggle || (hasContent && (isExpanded || !effectiveHasMeasured || isTruncated)));
 
     const toggleProps: EllipsisToggleRenderProps['toggleProps'] = {
       type: 'button',

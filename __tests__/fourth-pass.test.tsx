@@ -232,4 +232,31 @@ describe('1.8.2 regressions', () => {
       }
     }
   );
+
+  it('re-measures inlineToggle with the real renderToggle when text grows from fitting to overflowing', () => {
+    const restore = installLayoutModel(240);
+    try {
+      const renderToggle = jest.fn(({ toggleProps }) => (
+        <button {...toggleProps} data-testid="real-toggle">
+          Expand details now
+        </button>
+      ));
+      const { rerender, queryByTestId } = render(
+        <Ellipsis inlineToggle expandable maxLines={1} renderToggle={renderToggle}>
+          short
+        </Ellipsis>
+      );
+      expect(queryByTestId('real-toggle')).toBeNull();
+      const callsBefore = renderToggle.mock.calls.length;
+      rerender(
+        <Ellipsis inlineToggle expandable maxLines={1} renderToggle={renderToggle}>
+          {`${long} ${long}`}
+        </Ellipsis>
+      );
+      expect(queryByTestId('real-toggle')).not.toBeNull();
+      expect(renderToggle.mock.calls.length).toBeGreaterThan(callsBefore);
+    } finally {
+      restore();
+    }
+  });
 });
