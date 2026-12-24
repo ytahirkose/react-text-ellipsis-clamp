@@ -17,23 +17,39 @@ function stub(proto: object, prop: string, descriptor: PropertyDescriptor): Rest
   };
 }
 
+type ModelOptions = {
+  /** Extra scrollHeight (not line-box height) of the probe: glyphs sticking out of the line boxes. */
+  scrollExtra?: (probe: HTMLElement, lineHeight: number) => number;
+  /** Height of the line that holds an inline toggle (e.g. a padded 44px touch target). */
+  toggleLineHeight?: number;
+};
+
 /**
- * Minimal layout model of `line-height: normal`: 8px per character, 20px per line, but a line
- * that contains an emoji is 26px tall (browsers grow `normal` line boxes for fallback fonts such
- * as Apple Color Emoji / Noto Color Emoji). A pixel `line-height` makes every line that tall.
+ * Minimal layout model. 8px per character; `line-height: normal` lines are 20px, but a line that
+ * contains an emoji is 26px (browsers grow `normal` line boxes for fallback fonts such as Apple /
+ * Noto Color Emoji). A pixel `line-height` makes every line that tall. The rect height is the sum
+ * of the line boxes; scrollHeight may additionally include glyph overflow (`scrollExtra`).
  */
-function installLayoutModel(boxWidth: number): Restore {
+function installLayoutModel(boxWidth: number, options: ModelOptions = {}): Restore {
   const isProbe = (el: HTMLElement) =>
     el.parentNode === document.body && el.getAttribute('aria-hidden') === 'true';
+  const fixedLineHeight = (el: HTMLElement) =>
+    /px$/.test(el.style.lineHeight) ? parseFloat(el.style.lineHeight) : 0;
   const probeHeight = (el: HTMLElement) => {
     const chars = Array.from(el.textContent ?? '');
     const width = parseFloat(el.style.width) || boxWidth;
     const perLine = el.style.whiteSpace === 'nowrap' ? Infinity : Math.max(1, Math.floor(width / 8));
-    const fixed = /px$/.test(el.style.lineHeight) ? parseFloat(el.style.lineHeight) : 0;
+    const fixed = fixedLineHeight(el);
+    const hasToggle = el.children.length > 0;
     let height = 0;
     for (let i = 0; i < Math.max(1, chars.length); i += perLine === Infinity ? chars.length || 1 : perLine) {
-      const line = chars.slice(i, perLine === Infinity ? undefined : i + perLine).join('');
-      height += fixed || (/\p{Extended_Pictographic}/u.test(line) ? 26 : 20);
+      const end = perLine === Infinity ? chars.length : i + perLine;
+      const line = chars.slice(i, end).join('');
+      let lineHeight = fixed || (/\p{Extended_Pictographic}/u.test(line) ? 26 : 20);
+      if (hasToggle && end >= chars.length && options.toggleLineHeight) {
+        lineHeight = Math.max(lineHeight, options.toggleLineHeight);
+      }
+      height += lineHeight;
     }
     return height;
   };
@@ -42,7 +58,8 @@ function installLayoutModel(boxWidth: number): Restore {
     stub(HTMLElement.prototype, 'clientHeight', { get: () => 20 }),
     stub(HTMLElement.prototype, 'scrollHeight', {
       get(this: HTMLElement) {
-        return isProbe(this) ? probeHeight(this) : 20;
+        if (!isProbe(this)) return 20;
+        return probeHeight(this) + (options.scrollExtra?.(this, fixedLineHeight(this)) ?? 0);
       }
     }),
     stub(HTMLElement.prototype, 'scrollWidth', {
@@ -92,6 +109,86 @@ describe('1.8.2 regressions', () => {
       expect(middleText.endsWith('final.jpg')).toBe(true);
       expect(Array.from(middleText).length).toBeLessThanOrEqual(30);
       expect(Array.from(middleText).length).toBeGreaterThan(20);
+    } finally {
+      restore();
+    }
+  });
+  const long = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron';
+
+  it('compares line-box height, not scrollHeight, so glyphs sticking out of tight line boxes do not collapse the text', () => {
+    // line-height: 14px for 16px text: ascenders/descenders overflow each line box by a few px.
+    const restore = installLayoutModel(240, { scrollExtra: (_probe, lh) => (lh && lh < 18 ? 4 : 0) });
+    try {
+      const { container } = render(
+        <Ellipsis mode="end" wordBoundary maxLines={1} style={{ lineHeight: '14px' }}>
+          {long}
+        </Ellipsis>
+      );
+      const shown = visibleText(container.firstChild as HTMLElement);
+      // Before the fix every candidate "overflowed" (14 + 4 > 15): only "..." was left.
+      expect(shown.startsWith('alpha beta')).toBe(true);
+      expect(Array.from(shown).length).toBeLessThanOrEqual(30);
+    } finally {
+      restore();
+    }
+  });
+
+  it('a toggle with a larger font than the text does not collapse inlineToggle text to "..."', () => {
+    // The toggle glyphs stick out of the (pinned) line box: scrollHeight grows, the line box does not.
+    const restore = installLayoutModel(240, { scrollExtra: (probe) => (probe.children.length ? 12 : 0) });
+    try {
+      const { container } = render(
+        <Ellipsis inlineToggle expandable maxLines={2} toggleStyle={{ fontSize: 30 }}>
+          {long}
+        </Ellipsis>
+      );
+      const shown = visibleText(container.firstChild as HTMLElement);
+      expect(shown.startsWith('alpha beta gamma')).toBe(true);
+      expect(Array.from(shown).length).toBeGreaterThan(30);
+    } finally {
+      restore();
+    }
+  });
+
+  it('the text-only fit check uses the text line height, not the taller toggle line', () => {
+    // 48 characters = 2 lines of text (40px). A 44px toggle line must not make 2 lines fit maxLines=1.
+    const restore = installLayoutModel(240, { toggleLineHeight: 44 });
+    try {
+      const text = 'alpha beta gamma delta epsilon zeta eta theta io';
+      const { container } = render(
+        <Ellipsis inlineToggle expandable maxLines={1}>
+          {text}
+        </Ellipsis>
+      );
+      const root = container.firstChild as HTMLElement;
+      // Before the fix the full text was shown with no toggle (40px <= 44px + 1).
+      expect(root).toHaveAttribute('data-truncated', 'true');
+      expect(visibleText(root)).not.toBe(text);
+      expect(container.querySelector('button')).toHaveTextContent('Show more');
+    } finally {
+      restore();
+    }
+  });
+
+  it('the visually hidden full text sits in its own positioned inline wrapper, never the root', () => {
+    const restore = installLayoutModel(240);
+    try {
+      const { container } = render(
+        <Ellipsis mode="middle" maxLines={1} className="card-title">
+          {`quarterly-report-${'x'.repeat(60)}-final.pdf`}
+        </Ellipsis>
+      );
+      const root = container.firstChild as HTMLElement;
+      const full = root.querySelector('[data-ellipsis-full-text]') as HTMLElement;
+      expect(full).toHaveTextContent(`quarterly-report-${'x'.repeat(60)}-final.pdf`);
+      const wrapper = full.parentElement as HTMLElement;
+      expect(wrapper).not.toBe(root);
+      expect(wrapper.parentElement).toBe(root);
+      expect(wrapper.tagName).toBe('SPAN');
+      expect(wrapper.style.position).toBe('relative');
+      expect(root.style.position).toBe('');
+      // The decorative shortened copy stays the first child and hidden from assistive technology.
+      expect(root.firstElementChild).toHaveAttribute('aria-hidden', 'true');
     } finally {
       restore();
     }

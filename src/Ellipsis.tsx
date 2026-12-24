@@ -642,20 +642,23 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           }
 
           probe.style.whiteSpace = computed.whiteSpace || '';
-          const maxAllowedHeight =
+          const maxHeight = (lastLineH: number) =>
             singleLineH > 0
-              ? singleLineH * (normalizedMaxLines - 1) + lineWithToggleH + 1
+              ? singleLineH * (normalizedMaxLines - 1) + lastLineH + 1
               : el.clientHeight > 0
                 ? el.clientHeight + 1
                 : Number.POSITIVE_INFINITY;
 
           const checkWidth = contentWidth > 0;
-          const doesOverflow = () =>
-            probe.scrollHeight > maxAllowedHeight ||
+          // Line-box height, in the same coordinate space as singleLineH (both from the rect):
+          // scrollHeight also counts glyphs that stick out of tight or pinned line boxes.
+          // The text-only check uses the text line height for the last line, never the toggle's.
+          const doesOverflow = (lastLineH = lineWithToggleH) =>
+            (getRect(probe)?.height || probe.scrollHeight) > maxHeight(lastLineH) ||
             (checkWidth && probe.scrollWidth > contentWidth + 1);
 
           textNode.data = plainText;
-          const overflowsSelf = doesOverflow();
+          const overflowsSelf = doesOverflow(singleLineH);
 
           if (!overflowsSelf && !(effectiveInlineToggle && expandable && alwaysShowToggle)) {
             done(null);
@@ -826,8 +829,12 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         <span aria-hidden="true" style={SHORTENED_STYLE}>
           {truncatedText}
         </span>
-        <span data-ellipsis-full-text="" style={VISUALLY_HIDDEN_STYLE}>
-          {plainText}
+        {/* Positioned inline wrapper: gives the absolutely positioned copy a local containing
+            block, so it neither joins every layout of the page root nor extends page scrolling. */}
+        <span style={{ position: 'relative' }}>
+          <span data-ellipsis-full-text="" style={VISUALLY_HIDDEN_STYLE}>
+            {plainText}
+          </span>
         </span>
       </>
     ) : (
