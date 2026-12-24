@@ -4,7 +4,7 @@
 > text clamping: CSS `line-clamp`, grapheme-safe middle/start truncation, accessible
 > "Show more / Show less" toggles, LLM token-streaming mode, and overflow detection.
 
-- Version: 1.8.2
+- Version: 1.8.3
 - Install: `npm install react-text-ellipsis-clamp`
 - Peer dependency: `react >= 16.14.0`. CI: unit tests on React 18 and 19; the packed tarball is imported
   (ESM + CJS) and server-rendered with React 16.14, 17, 18 and 19 on Node 18, 24 and 26. Runtime dependencies: 0.

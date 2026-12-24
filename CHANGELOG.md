@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-24
+
+### Fixes
+- **JS modes showed extra lines when mounted while the page was scaled to about 5% or less** (an entrance
+  animation on `<body>` / `<html>` that starts at a tiny scale). The 1px rounding tolerance was then larger than a
+  whole scaled line, and the result stayed after the animation. The tolerance is now at most half a line.
+
+### Dev dependencies
+- `@testing-library/jest-dom` 8.0.0; a plain `minimatch` override, so npm 10 accepts the lockfile (the build output
+  is unchanged).
+
 ## [1.8.2] - 2026-12-23
 
 ### Fixes

@@ -651,9 +651,11 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           }
 
           probe.style.whiteSpace = computed.whiteSpace || '';
+          // The rounding tolerance is in rect px: never more than half a line, or a page scaled
+          // to a few percent (an entrance animation) would allow whole extra lines.
           const maxHeight = (lastLineH: number) =>
             singleLineH > 0
-              ? singleLineH * (normalizedMaxLines - 1) + lastLineH + 1
+              ? singleLineH * (normalizedMaxLines - 1) + lastLineH + Math.min(1, singleLineH / 2)
               : el.clientHeight > 0
                 ? el.clientHeight + 1
                 : Number.POSITIVE_INFINITY;
