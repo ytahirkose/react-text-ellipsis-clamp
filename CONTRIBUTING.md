@@ -52,7 +52,7 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
    cd react-text-ellipsis-clamp
    ```
 
-2. Install dependencies (Node.js >= 20.19 for development, ESLint 10 needs it; the lockfile is committed):
+2. Install dependencies (Node.js `^20.19 || ^22.13 || >=24` for development, as ESLint 10 requires; the lockfile is committed):
    ```bash
    npm ci
    ```

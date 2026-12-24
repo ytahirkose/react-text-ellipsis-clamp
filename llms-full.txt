@@ -108,7 +108,7 @@ type EllipsisToggleRenderProps = {
 <!-- JS mode (mode="middle"), truncated -->
 <div style="min-width:0;overflow:hidden" data-truncated="true">
   <span aria-hidden="true" style="user-select:none">report-q4...final.pdf</span>
-  <span data-ellipsis-full-text="" style="position:absolute;width:1px;…">report-q4-2026-…-final.pdf</span>
+  <span style="position:relative"><span data-ellipsis-full-text="" style="position:absolute;width:1px;…">report-q4-2026-…-final.pdf</span></span>
 </div>
 ```
 

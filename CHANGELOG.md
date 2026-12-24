@@ -10,15 +10,35 @@
   taller than the reference line the probe measures, so it was counted as an extra line: `mode="middle"`
   `maxLines={1}` on `🎉 party-photos-….jpg` rendered only `...`, and `wordBoundary` / `inlineToggle` / `start`
   cut far earlier than needed. The probe now pins its line height to the measured single-line height (line
-  height does not change where text wraps). Pixel `line-height` values behave exactly as before.
+  height does not change where text wraps).
+- **Tight line heights and large toggles collapsed JS-mode text to `...`.** The fit check compared the probe's
+  `scrollHeight`, which also counts glyphs that stick out of a line box: with `line-height` around 0.8–1.1
+  (depending on the font), or an `inlineToggle` whose font is larger than the text, every candidate looked too
+  tall. The check now uses the probe's line-box height (`getBoundingClientRect`), in the same coordinate space
+  as the measured line height.
+- **Overflowing text shown in full without a toggle.** With a tall inline toggle (padding, a 44px touch
+  target) the "does the text fit" check allowed the toggle's line height for text that has no toggle, so text
+  one line longer than `maxLines` was shown in full and the toggle hidden. It now uses the text line height.
+- **JS modes slowed down super-linearly and could extend page scrolling.** The visually hidden full-text copy
+  is absolutely positioned; without a positioned ancestor every copy belonged to the page's root containing
+  block, so each probe layout revisited all of them (800 instances: about 2.7 s to mount, 5 s per resize in
+  Chromium) and copies inside an `overflow: auto` list extended the page's scroll height. The copy now sits in
+  a `position: relative` inline `<span>` wrapper (800 instances: under 0.2 s). **Markup change:** one extra
+  `<span>` around `[data-ellipsis-full-text]`, only while JS truncation shortens the text; the root element's
+  own styles, the first child (the `aria-hidden` shortened copy), copy/paste and screen-reader output are
+  unchanged.
 
 ### Tooling
 - ESLint 10.17.0, `@eslint/js` 10.0.1 and `globals` 17.15.0 (adopted together; config unchanged),
-  `@rollup/plugin-commonjs` 29.1.2. All published more than 7 days ago; the built `dist` is byte-identical.
+  `@rollup/plugin-commonjs` 29.1.2. All published more than 7 days ago; these tool updates leave the built `dist` byte-identical (the
+  `dist` changes in this release come only from the fixes above).
 - TypeScript 7 is not adopted: it ships no JavaScript compiler API, so `@rollup/plugin-typescript`, `ts-jest`
   and `typescript-eslint` cannot use it. Dependabot now ignores TypeScript majors and groups ESLint-family majors.
 - `overrides`: the minimatch override now also excludes 11.0.8–11.0.9 (GHSA-3924-r96c-gp9w); the lockfile
   already resolved fixed versions.
+- Lockfile: 15 transitive dev-only entries published less than 7 days before this release were re-resolved
+  to versions published by 2026-12-16 (7-day cooldown). Development needs Node.js `^20.19 || ^22.13 || >= 24`
+  (ESLint 10).
 
 ## [1.8.1] - 2026-12-22
 

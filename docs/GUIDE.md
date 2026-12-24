@@ -337,7 +337,7 @@ Prop names below were checked against each package's npm README (December 2026).
 - **CJS (`dist/index.cjs`):** ~10.0 KB minified (~4.5 KB gzipped)
 - Budgets live in `.bundlesizerc.json` and are enforced by `npm run size:check` (run after `npm run build`; CI runs it)
 - **Dependencies:** 0 runtime dependencies
-- Development needs Node.js >= 20.19; CI runs the unit tests on Node 22, 24 and 26 (the published package supports Node.js >= 18; CI smoke-tests it on 18, 24 and 26)
+- Development needs Node.js `^20.19 || ^22.13 || >=24`; CI runs the unit tests on Node 22, 24 and 26 (the published package supports Node.js >= 18; CI smoke-tests it on 18, 24 and 26)
 
 ```bash
 npm ci
