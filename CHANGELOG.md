@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.8.4] - 2026-12-25
+
+### Fixed
+- Re-measure `inlineToggle && expandable` with the real `renderToggle` ref when `showToggle` transitions from `false` to `true`.
+- Excluded source maps (`!dist/**/*.map`), added `publishConfig.access: "public"`, converted README links to absolute GitHub URLs, and simplified the comparison table.
+
 ## [1.8.3] - 2026-12-24
 
 ### Fixes
