@@ -15,7 +15,9 @@
   `scrollHeight`, which also counts glyphs that stick out of a line box: with `line-height` around 0.8–1.1
   (depending on the font), or an `inlineToggle` whose font is larger than the text, every candidate looked too
   tall. The check now uses the probe's line-box height (`getBoundingClientRect`), in the same coordinate space
-  as the measured line height.
+  as the measured line height. Under a page-level `zoom` or `transform: scale()` on `<html>` / `<body>`
+  (rect sizes are scaled there, CSS lengths are not) the pinned line height is converted back to layout px and
+  re-measured, so the line limit holds at any page zoom (1.8.1 showed one line too many at some zoom levels).
 - **Overflowing text shown in full without a toggle.** With a tall inline toggle (padding, a 44px touch
   target) the "does the text fit" check allowed the toggle's line height for text that has no toggle, so text
   one line longer than `maxLines` was shown in full and the toggle hidden. It now uses the text line height.
@@ -26,7 +28,9 @@
   a `position: relative` inline `<span>` wrapper (800 instances: under 0.2 s). **Markup change:** one extra
   `<span>` around `[data-ellipsis-full-text]`, only while JS truncation shortens the text; the root element's
   own styles, the first child (the `aria-hidden` shortened copy), copy/paste and screen-reader output are
-  unchanged.
+  unchanged. If the Ellipsis element itself is `display: flex` / `grid` with a `gap`, the wrapper is an extra
+  item and takes one more gap, so the text can wrap earlier; keep a JS-mode element a block (a flex or grid
+  parent is not affected).
 
 ### Tooling
 - ESLint 10.17.0, `@eslint/js` 10.0.1 and `globals` 17.15.0 (adopted together; config unchanged),
