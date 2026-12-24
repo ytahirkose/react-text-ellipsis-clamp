@@ -22,6 +22,8 @@ type ModelOptions = {
   scrollExtra?: (probe: HTMLElement, lineHeight: number) => number;
   /** Height of the line that holds an inline toggle (e.g. a padded 44px touch target). */
   toggleLineHeight?: number;
+  /** Page-level zoom / transform on <html> or <body>: rects are scaled, CSS lengths and offset sizes are not. */
+  scale?: number;
 };
 
 /**
@@ -55,6 +57,11 @@ function installLayoutModel(boxWidth: number, options: ModelOptions = {}): Resto
   };
   const restores = [
     stub(HTMLElement.prototype, 'clientWidth', { get: () => boxWidth }),
+    stub(HTMLElement.prototype, 'offsetWidth', {
+      get(this: HTMLElement) {
+        return isProbe(this) ? Math.round(parseFloat(this.style.width) || 0) : boxWidth;
+      }
+    }),
     stub(HTMLElement.prototype, 'clientHeight', { get: () => 20 }),
     stub(HTMLElement.prototype, 'scrollHeight', {
       get(this: HTMLElement) {
@@ -72,8 +79,9 @@ function installLayoutModel(boxWidth: number, options: ModelOptions = {}): Resto
     }),
     stub(HTMLElement.prototype, 'getBoundingClientRect', {
       value(this: HTMLElement) {
-        const height = isProbe(this) ? probeHeight(this) : 20;
-        const width = isProbe(this) ? parseFloat(this.style.width) || 0 : boxWidth;
+        const scale = options.scale ?? 1;
+        const height = (isProbe(this) ? probeHeight(this) : 20) * scale;
+        const width = (isProbe(this) ? parseFloat(this.style.width) || 0 : boxWidth) * scale;
         return { x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON() {} };
       }
     })
@@ -193,4 +201,35 @@ describe('1.8.2 regressions', () => {
       restore();
     }
   });
+  it.each([0.8, 1.1, 1.25, 1.5, 0.5])(
+    'pins the probe line height in layout px under page-level zoom / scale %s',
+    (scale) => {
+      const restore = installLayoutModel(240, { scale });
+      try {
+        const middle = render(
+          <Ellipsis mode="middle" maxLines={1}>
+            {`quarterly-report-${'x'.repeat(60)}-final.pdf`}
+          </Ellipsis>
+        );
+        const shown = visibleText(middle.container.firstChild as HTMLElement);
+        // Before the fix the scaled rect height was pinned as CSS px and scaled again: "..." at
+        // zoom > 1, more than maxLines at zoom < 1.
+        expect(shown.startsWith('quarterly-rep')).toBe(true);
+        expect(shown.endsWith('final.pdf')).toBe(true);
+        expect(Array.from(shown).length).toBeLessThanOrEqual(30);
+        expect(Array.from(shown).length).toBeGreaterThan(24);
+
+        const end = render(
+          <Ellipsis mode="end" wordBoundary maxLines={4}>
+            {`${long} ${long} ${long} ${long} ${long}`}
+          </Ellipsis>
+        );
+        const endText = visibleText(end.container.firstChild as HTMLElement);
+        expect(Array.from(endText).length).toBeLessThanOrEqual(120);
+        expect(Array.from(endText).length).toBeGreaterThan(95);
+      } finally {
+        restore();
+      }
+    }
+  );
 });

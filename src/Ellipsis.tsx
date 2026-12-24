@@ -599,9 +599,10 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           const textNode = doc.createTextNode('M');
           probe.style.whiteSpace = 'nowrap';
           probe.appendChild(textNode);
-          const probeLineH = getRect(probe)?.height || probe.offsetHeight;
+          const probeRect = getRect(probe);
+          const probeLineH = probeRect?.height || probe.offsetHeight;
           const parsedLineH = parseFloat(computed.lineHeight);
-          const singleLineH =
+          let singleLineH =
             probeLineH > 0
               ? probeLineH
               : Number.isFinite(parsedLineH) && parsedLineH > 0
@@ -610,7 +611,15 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           // Pin the measured line height: with `line-height: normal` a line holding a fallback-font
           // glyph (emoji, some CJK / Arabic) is taller than the "M" line, which counted as an extra
           // line and over-truncated. Line height never changes where text wraps.
-          if (probeLineH > 0) probe.style.lineHeight = `${probeLineH}px`;
+          // Rect sizes include a page-level `zoom` / transform on <html> / <body> (the probe's
+          // ancestors), CSS lengths do not: pin in layout px (rect / scale, the scale read from the
+          // probe's own fixed width), then re-read so every height compared below is a rect height.
+          if (probeLineH > 0) {
+            const rectW = probeRect?.width ?? 0;
+            const scale = contentWidth > 0 && rectW > 0 ? rectW / contentWidth : 1;
+            probe.style.lineHeight = `${probeLineH / scale}px`;
+            singleLineH = getRect(probe)?.height || singleLineH;
+          }
 
           let toggleProbeNode: HTMLElement | null = null;
           let spaceNode: Text | null = null;
@@ -831,7 +840,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
         </span>
         {/* Positioned inline wrapper: gives the absolutely positioned copy a local containing
             block, so it neither joins every layout of the page root nor extends page scrolling. */}
-        <span style={{ position: 'relative' }}>
+        <span style={{ position: 'relative', padding: 0, margin: 0 }}>
           <span data-ellipsis-full-text="" style={VISUALLY_HIDDEN_STYLE}>
             {plainText}
           </span>
