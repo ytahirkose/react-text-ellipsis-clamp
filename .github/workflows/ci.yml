@@ -75,6 +75,12 @@ jobs:
     - name: Check package contents
       run: npm pack --dry-run
 
+    - name: Audit dependencies and verify registry signatures
+      if: matrix.node-version == 24 && matrix.react == 19
+      run: |
+        npm audit --audit-level=high
+        npm audit signatures
+
   # The published package claims `engines.node >= 18` and `react >= 16.14.0`. This job builds with
   # Node 24, then installs the packed tarball into fresh projects and imports (ESM + CJS) and
   # server-renders it with React 16.14, 17, 18 and 19 on the oldest declared Node and current LTS lines.

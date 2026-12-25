@@ -166,7 +166,7 @@ jobs:
         fi
         tag=latest
         if [ "$PRERELEASE" = "true" ]; then tag=next; fi
-        npm publish "release/$TARBALL" --provenance --access public --tag "$tag"
+        npm publish "./release/$TARBALL" --provenance --access public --ignore-scripts --tag "$tag"
 
   # Only this job can write to the repository. It installs and runs nothing from the repository.
   # Runs when verify succeeded and publish succeeded or was skipped (trusted publishing not enabled).
