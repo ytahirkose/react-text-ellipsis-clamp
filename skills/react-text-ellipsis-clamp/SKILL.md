@@ -1,11 +1,11 @@
 ---
 name: react-text-ellipsis-clamp
-description: Use when truncating multiline text, filenames/hashes/URLs (middle/start), adding inline Show more/less toggles, handling LLM streaming output with zero layout jitter, or detecting CSS line-clamp overflow in React using react-text-ellipsis-clamp.
+description: Use when a React app needs to clamp text to N lines with a Show more/less button, shorten file names, hashes, URLs or paths in the middle or at the start, clamp text that is still streaming, or detect whether a CSS-clamped element is cut off. Not needed for a plain visual clamp, where CSS -webkit-line-clamp is enough.
 ---
 
 # react-text-ellipsis-clamp
 
-Lightweight (~4.5 kB gzipped), zero-dependency React component (`<Ellipsis>`) and headless hook (`useTruncation`) supporting React 16.14–19, RSC (`"use client";`), and SSR.
+A React component (`<Ellipsis>`) and a hook (`useTruncation`). Works with React 16.14 to 19 and with server rendering; both bundles start with `"use client";`. No runtime dependencies, about 5 kB gzipped.
 
 ## Decision Guide
 
@@ -13,11 +13,11 @@ Lightweight (~4.5 kB gzipped), zero-dependency React component (`<Ellipsis>`) an
 - **Filenames, wallet addresses, URLs**: use `<Ellipsis mode="middle" maxLines={1} middleRatio={0.55} tooltip>`.
 - **File paths or breadcrumbs (keep trailing segment)**: use `<Ellipsis mode="start" maxLines={1} tooltip>`.
 - **Whole-word cuts or inline `"… Show more"` on the last line**: add `wordBoundary` and/or `inlineToggle` (requires plain string/number children).
-- **LLM / AI token streaming**: pass `streaming={isStreaming}` so updates stay on zero-jitter CSS `line-clamp` and coalesce overflow checks via `requestAnimationFrame`, then settle with an immediate final measurement when `isStreaming` turns `false`.
+- **LLM / AI token streaming**: pass `streaming={isStreaming}` so text stays on the CSS clamp and overflow is checked at most once per frame. It is measured one last time when `isStreaming` turns `false`.
 - **Custom toggle**: `renderToggle={({ toggleProps, expanded }) => <button {...toggleProps}>…</button>}` (keeps `aria-expanded` / `aria-controls`).
 - **Fade or style only while clipped / expanded**: target `[data-truncated]` / `[data-expanded]` in CSS (overflow is measured only with `expandable`, `tooltip`, `onTruncateChange` or a JS mode).
 - **Migrating from `react-truncate`, `react-lines-ellipsis`, `react-truncate-markup` or `react-text-truncate`**: see the prop maps in `llms-full.txt` ("Migrating from other packages").
-- **Custom layout / Tailwind `line-clamp-*` without `<Ellipsis>`**: use `useTruncation(ref, { maxLines, streaming, contentKey, onTruncateChange })`.
+- **Custom layout / Tailwind `line-clamp-*` without `<Ellipsis>`**: use `useTruncation(ref, { maxLines, streaming, contentKey, onTruncateChange })`. Do not use the unprefixed `line-clamp` property with it: its hidden lines cannot be measured.
 
 ## Key Recipes
 

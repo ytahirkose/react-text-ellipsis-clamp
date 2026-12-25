@@ -23,7 +23,7 @@ A clear and concise description of what you expected to happen.
 **Code example**
 ```tsx
 // Please provide a minimal code example that reproduces the issue
-import { Ellipsis } from 'react-multiline-ellipsis';
+import { Ellipsis } from 'react-text-ellipsis-clamp';
 
 // Your code here
 ```

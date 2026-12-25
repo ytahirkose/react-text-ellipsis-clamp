@@ -14,5 +14,5 @@
 ## Each release
 
 1. Bump version (`npm version X.Y.Z --no-git-tag-version`), update `CHANGELOG.md`, `demo/index.html`, `llms.txt`, `llms-full.txt`, and `examples/basic-usage.html`.
-2. Run `npm run size:check && npm run typecheck && npm run lint && npm test && npm run build`.
+2. Run `npm run typecheck && npm run lint && npm test && npm run build && npm run size:check`.
 3. Push `main`, then `git tag vX.Y.Z && git push origin vX.Y.Z`.

@@ -12,9 +12,24 @@ export const getOwnerWindow = (el: HTMLElement): Window | null =>
 export const isZeroBox = (el: HTMLElement): boolean =>
   !el.clientHeight && !el.scrollHeight && !el.clientWidth && !el.scrollWidth;
 
-/** @internal True when content overflows its client box beyond a 1px subpixel tolerance. */
-export const isOverflowing = (el: HTMLElement): boolean =>
-  el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+/**
+ * @internal True when content overflows its client box beyond a 1px subpixel tolerance. With a tight
+ * line height (`line-height: 1` on a heading) glyph boxes stick out of the last line and count
+ * towards `scrollHeight` although every line is visible, so that overhang is not overflow.
+ */
+export function isOverflowing(el: HTMLElement): boolean {
+  if (el.scrollWidth > el.clientWidth + 1) return true;
+  const excess = el.scrollHeight - el.clientHeight;
+  if (excess <= 1) return false;
+  const lineHeight = parseFloat(getOwnerWindow(el)?.getComputedStyle?.(el).lineHeight ?? '');
+  // `normal` never overhangs; an overhang of half a line or more is not plausible.
+  if (!(excess < lineHeight / 2)) return true;
+  const range = el.ownerDocument.createRange();
+  range.selectNodeContents(el);
+  const scale = el.getBoundingClientRect().height / el.offsetHeight || 1;
+  const glyphHeight = (range.getClientRects?.()[0]?.height ?? 0) / scale;
+  return excess > (glyphHeight - lineHeight) / 2 + 1;
+}
 
 function getRafHost(win: Window | null): {
   requestAnimationFrame?: Window['requestAnimationFrame'];
@@ -30,12 +45,17 @@ function getRafHost(win: Window | null): {
  * `requestAnimationFrame` (every mounted instance listens, and fonts often load in bursts).
  */
 export function observeResize(el: HTMLElement, onResize: () => void): () => void {
-  const fonts = (el.ownerDocument as { fonts?: EventTarget } | null)?.fonts;
+  const fonts = (
+    el.ownerDocument as {
+      fonts?: EventTarget & { status?: string; ready?: PromiseLike<unknown> };
+    } | null
+  )?.fonts;
   const win = getOwnerWindow(el);
   const host = getRafHost(win);
   let frame = 0;
+  let stopped = false;
   const onFonts = () => {
-    if (frame) return;
+    if (frame || stopped) return;
     if (typeof host.requestAnimationFrame !== 'function') {
       onResize();
       return;
@@ -45,7 +65,13 @@ export function observeResize(el: HTMLElement, onResize: () => void): () => void
       onResize();
     });
   };
+  // WebKit does not reliably fire `loadingdone`, but `ready` resolves when the current batch is done.
+  const onFontsLoading = () => {
+    fonts?.ready?.then(onFonts);
+  };
   fonts?.addEventListener?.('loadingdone', onFonts);
+  fonts?.addEventListener?.('loading', onFontsLoading);
+  if (fonts?.status === 'loading') onFontsLoading();
   let stop: (() => void) | undefined;
   if (typeof ResizeObserver !== 'undefined') {
     const observer = new ResizeObserver(() => onResize());
@@ -56,8 +82,10 @@ export function observeResize(el: HTMLElement, onResize: () => void): () => void
     stop = () => win?.removeEventListener('resize', onResize);
   }
   return () => {
+    stopped = true;
     stop();
     fonts?.removeEventListener?.('loadingdone', onFonts);
+    fonts?.removeEventListener?.('loading', onFontsLoading);
     if (frame) host.cancelAnimationFrame?.(frame);
     frame = 0;
   };
@@ -106,7 +134,10 @@ export type UseTruncationOptions = {
 
 /** Result of {@link useTruncation}. */
 export type UseTruncationResult = {
-  /** Whether the element's content overflows its box (`scrollHeight`/`scrollWidth` > client size + 1px). */
+  /**
+   * Whether the element's content overflows its box by more than 1px. Clamp with `-webkit-line-clamp`:
+   * lines hidden by the unprefixed `line-clamp` cannot be measured.
+   */
   isTruncated: boolean;
   /** `false` until a measurement with a non-zero box has run (e.g. while `display: none`). */
   hasMeasured: boolean;

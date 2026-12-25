@@ -28,7 +28,10 @@ const BASE_TOGGLE_STYLE: React.CSSProperties = {
   padding: 0,
   margin: 0,
   font: 'inherit',
-  whiteSpace: 'nowrap'
+  whiteSpace: 'nowrap',
+  // Copying the text must not append the toggle label.
+  userSelect: 'none',
+  WebkitUserSelect: 'none'
 };
 
 const getRect = (el: HTMLElement): DOMRect | null =>
@@ -36,8 +39,9 @@ const getRect = (el: HTMLElement): DOMRect | null =>
 
 const parsePx = (value: string): number => parseFloat(value) || 0;
 
-const isTextPrimitive = (v: unknown): v is string | number =>
-  typeof v === 'string' || typeof v === 'number';
+// React 19 renders bigint children as text.
+const isTextPrimitive = (v: unknown): v is string | number | bigint =>
+  typeof v === 'string' || typeof v === 'number' || typeof v === 'bigint';
 
 // React 18+ provides hydration-safe useId(); React 16.14–17 fall back to explicit `id` prop only.
 const useReactId = (React as { useId?: () => string }).useId;
@@ -75,8 +79,23 @@ const PROBE_TEXT_PROPERTIES = (
   'font-feature-settings font-variation-settings font-optical-sizing font-size-adjust ' +
   'letter-spacing word-spacing line-height text-transform text-indent text-rendering ' +
   'tab-size word-break overflow-wrap line-break hyphens white-space direction unicode-bidi ' +
-  'writing-mode text-orientation text-wrap-style hyphenate-character'
+  'writing-mode text-orientation text-wrap-style hyphenate-character ' +
+  'text-autospace text-spacing-trim'
 ).split(' ');
+
+// Box properties copied (with the typography above) from the rendered inline toggle onto its clone in
+// the probe: the clone lives under <body>, where rules such as `.card button` no longer match.
+const TOGGLE_BOX_PROPERTIES = (
+  'display box-sizing width height min-width min-height padding margin border-width border-style ' +
+  'vertical-align gap'
+).split(' ');
+
+function copyStyles(from: CSSStyleDeclaration, to: HTMLElement, properties: string[]): void {
+  for (const prop of properties) {
+    const value = from.getPropertyValue?.(prop);
+    if (value) to.style.setProperty(prop, value);
+  }
+}
 
 declare const process: { env: { NODE_ENV?: string } };
 
@@ -205,9 +224,9 @@ export type EllipsisProps<T extends IntrinsicEl = 'div'> = {
   /** Inline styles merged over the default toggle button styles. */
   toggleStyle?: React.CSSProperties;
   /**
-   * LLM / token-streaming mode. While `true`, the component stays on the zero-jitter CSS clamp
-   * (even for JS modes), coalesces overflow checks to one `requestAnimationFrame`, and runs a
-   * fresh final measurement when it flips back to `false`.
+   * Set to `true` while text is still arriving (LLM tokens). The component then stays on the CSS
+   * clamp (even for JS modes), checks overflow at most once per animation frame, and measures one
+   * last time when this turns `false`.
    * @default false
    */
   streaming?: boolean;
@@ -380,7 +399,9 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     forwardedRef
   ) => {
     const [uncontrolledExpanded, setUncontrolledExpanded] = useState(defaultExpanded);
-    const [measuredTruncated, setMeasuredTruncated] = useState(false);
+    // `null` until a JS mode has measured; the CSS-clamp result stands in until then, so the overflow
+    // state does not flip to `false` and back when `streaming` ends.
+    const [measuredTruncated, setMeasuredTruncated] = useState<boolean | null>(null);
     const [hasMeasuredSize, setHasMeasuredSize] = useState(false);
     const [truncatedText, setTruncatedText] = useState<string | null>(null);
 
@@ -474,13 +495,22 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
     const shouldMeasure =
       usesMeasuredTruncation || expandable || onTruncateChange !== undefined || tooltip === true;
 
-    // Re-measure when the content may have changed, not whenever `children` gets a new identity
+    // Re-measure when the content or its styling may have changed (a new font size does not resize a
+    // clamped box with a fixed line height), not whenever `children` gets a new identity
     // (arrays and element trees are re-created on every parent render, and each measurement forces
     // a synchronous layout).
     const hookEnabled = shouldMeasure && !isExpanded && !usesMeasuredTruncation && hasContent;
+    const className = (rest as { className?: string }).className;
     const contentKey = useMemo(
-      () => (hookEnabled ? (contentKeyOf(children) ?? children) : undefined),
-      [hookEnabled, children]
+      () =>
+        hookEnabled
+          ? (contentKeyOf(
+              <div className={className} style={style}>
+                {children}
+              </div>
+            ) ?? {})
+          : undefined,
+      [hookEnabled, children, className, style]
     );
 
     const hookTruncation = useTruncation(innerRef, {
@@ -492,8 +522,10 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
     const isTruncated = hasContent
       ? usesMeasuredTruncation
-        ? measuredTruncated
-        : hookTruncation.isTruncated
+        ? (measuredTruncated ?? hookTruncation.isTruncated)
+        : shouldMeasure && !hookTruncation.hasMeasured
+          ? measuredTruncated === true
+          : hookTruncation.isTruncated
       : false;
     const effectiveHasMeasured = hasContent
       ? usesMeasuredTruncation
@@ -516,6 +548,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
       if (!usesMeasuredTruncation) {
         setTruncatedText(null);
+        if (hookTruncation.hasMeasured) setMeasuredTruncated(null);
         return;
       }
 
@@ -560,14 +593,19 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
 
         const padX = parsePx(computed.paddingLeft) + parsePx(computed.paddingRight);
         const borderX = parsePx(computed.borderLeftWidth) + parsePx(computed.borderRightWidth);
-        // getBoundingClientRect() is subpixel-precise but includes CSS transforms (e.g. a dialog
-        // opening with `scale(.9)`), and ResizeObserver never fires when a transform changes.
-        // Trust it only while it agrees with the untransformed, integer-rounded offsetWidth.
+        // The computed `width` is the used width in layout px: subpixel-precise and unaffected by CSS
+        // transforms and `zoom` (a dialog opening with `scale(.9)`), which the rect includes. The
+        // rect / offsetWidth are fallbacks for hosts that do not resolve it.
+        const cssWidth = parsePx(computed.width);
         const rect = getRect(el)?.width ?? 0;
         const offsetW = el.offsetWidth;
-        const rectWidth = offsetW > 0 && Math.abs(rect - offsetW) > 1 ? offsetW : rect;
+        const outerWidth = offsetW > 0 && Math.abs(rect - offsetW) > 1 ? offsetW : rect;
         const rawContentWidth =
-          rectWidth > 0 ? rectWidth - padX - borderX : el.clientWidth - padX;
+          cssWidth > 0
+            ? cssWidth - (computed.boxSizing === 'border-box' ? padX + borderX : 0)
+            : outerWidth > 0
+              ? outerWidth - padX - borderX
+              : el.clientWidth - padX;
         const contentWidth = Math.max(0, rawContentWidth || el.clientWidth);
 
         const probe = doc.createElement('div');
@@ -583,12 +621,7 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           'top:-9999px;left:-9999px;box-sizing:border-box;padding:0;border:0;margin:0;' +
           'min-width:0;max-width:none;height:auto;max-height:none;overflow:visible;transform:none;' +
           `width:${contentWidth > 0 ? `${contentWidth}px` : 'auto'}`;
-        for (const prop of PROBE_TEXT_PROPERTIES) {
-          const value = computed.getPropertyValue?.(prop);
-          if (value) {
-            probe.style.setProperty(prop, value);
-          }
-        }
+        copyStyles(computed as CSSStyleDeclaration, probe, PROBE_TEXT_PROPERTIES);
 
         // Mount on <body> rather than next to the element so descendant/sibling selectors that
         // target the element's parent (e.g. `.card > div`) can't restyle the probe; every
@@ -629,9 +662,18 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
           let spaceNode: Text | null = null;
           if (effectiveInlineToggle && expandable) {
             spaceNode = doc.createTextNode(' ');
-            if (toggleMeasureRef.current) {
-              toggleProbeNode = toggleMeasureRef.current.cloneNode(true) as HTMLElement;
+            const toggleNode = toggleMeasureRef.current;
+            if (toggleNode) {
+              toggleProbeNode = toggleNode.cloneNode(true) as HTMLElement;
               toggleProbeNode.removeAttribute('id');
+              const clones = [toggleProbeNode, ...toggleProbeNode.querySelectorAll<HTMLElement>('*')];
+              [toggleNode, ...toggleNode.querySelectorAll<HTMLElement>('*')].forEach((node, i) => {
+                const styles = ownerWin?.getComputedStyle?.(node);
+                if (styles) {
+                  copyStyles(styles, clones[i], PROBE_TEXT_PROPERTIES);
+                  copyStyles(styles, clones[i], TOGGLE_BOX_PROPERTIES);
+                }
+              });
             } else {
               const btn = doc.createElement('button');
               btn.type = 'button';
@@ -743,7 +785,8 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       toggleClassName,
       toggleStyleKey,
       hasContent,
-      showToggle
+      showToggle,
+      hookTruncation.hasMeasured
     ]);
 
     const Tag = as as React.ElementType;
@@ -767,8 +810,9 @@ const EllipsisImpl = forwardRef<HTMLElement, EllipsisProps<IntrinsicEl>>(
       }
       return {
         display: '-webkit-box',
+        // Not the unprefixed `lineClamp`: where it is supported (WebKit 27) the hidden lines leave
+        // the layout, so overflow is undetectable and copy / find-in-page lose the hidden text.
         WebkitLineClamp: normalizedMaxLines,
-        lineClamp: normalizedMaxLines,
         WebkitBoxOrient: 'vertical',
         overflow: 'hidden',
         textOverflow: 'ellipsis',

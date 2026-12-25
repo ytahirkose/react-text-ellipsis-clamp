@@ -18,7 +18,8 @@ const run = (args, cwd) => execFileSync(npm, args, { cwd, stdio: ['ignore', 'pip
 const work = mkdtempSync(join(tmpdir(), 'ellipsis-smoke-'));
 let failed = false;
 try {
-  const packed = JSON.parse(run(['pack', '--json', '--pack-destination', work], root));
+  // npm 11 prints an array, npm 12 an object keyed by package name.
+  const packed = Object.values(JSON.parse(run(['pack', '--json', '--pack-destination', work], root)));
   const tarball = join(work, packed[0].filename);
 
   const render = `

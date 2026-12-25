@@ -1,6 +1,19 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.7] - 2026-12-25
+
+### Fixed
+- The CSS clamp no longer sets the unprefixed `line-clamp`. Newer WebKit builds support it and drop the hidden lines from `scrollHeight`, so "Show more", `tooltip` and `onTruncateChange` stopped working and copying returned only the visible lines.
+- Text that fits no longer gets a "Show more" button when the line height is tight (for example a 48px heading with `line-height: 1`). `useTruncation` is fixed too.
+- `inlineToggle` leaves enough room for a button styled through a parent selector such as `.card button`.
+- `onTruncateChange` no longer reports `false` and then `true` when `streaming` starts or ends in a JS mode.
+- Overflow is measured again when only `className` or `style` changes, and in WebKit after a web font loads.
+- JS modes no longer show an extra line at some fractional widths inside a CSS transform or `zoom`, or with `text-autospace` / `text-spacing-trim` set on the element.
+- `bigint` children work in JS modes and in `tooltip` (React 19).
+
+### Changed
+- The label of the default toggle is not included when text is copied.
+- The gzipped size is about 5 kB (was 4.5 kB).
 
 ## [1.8.6] - 2026-12-25
 

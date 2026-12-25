@@ -19,7 +19,7 @@ A clear and concise description of any alternative solutions or features you've 
 **Code example**
 ```tsx
 // If applicable, show how you'd like the API to work
-import { Ellipsis } from 'react-multiline-ellipsis';
+import { Ellipsis } from 'react-text-ellipsis-clamp';
 
 // Your proposed usage
 ```

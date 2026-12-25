@@ -24,13 +24,14 @@ Include:
 - Minimal reproduction steps or proof of concept
 - Expected vs actual behavior and potential impact
 
-We aim to acknowledge reports within 72 hours and provide a remediation plan or patch release as soon as practicable.
+This project has one maintainer. Expect a first answer within a week.
 
 ## Security Model
 
 - **Zero runtime dependencies:** Only `react` (`>=16.14.0`) is required as a peer dependency; no third-party network, storage, or parsing packages are bundled.
 - **No HTML injection:** `<Ellipsis>` renders React nodes and text nodes only (`textContent` / `textNode.data` in the temporary measurement probe; the probe copies only the `lang` attribute value of an ancestor). It never uses `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or `new Function`.
 - **Safe attributes:** Native `title` tooltips are passed as standard React props and escaped by React. Cloned inline toggle probes strip root `id` attributes and are always removed inside a `finally` block.
+- **Content Security Policy:** The component sets inline styles through React and the DOM style API. Server-rendered `style` attributes need `style-src-attr 'unsafe-inline'` (or `style-src`) under a strict policy. No script, `eval` or Trusted Types exception is needed.
 - **No network or storage access:** The library performs no HTTP requests, telemetry, cookies, `localStorage`, or filesystem operations.
 - **No Node-only globals:** Published declarations and bundles rely exclusively on standard browser/DOM and React APIs (with safe SSR guards).
 - **Pass-through attributes:** native attributes you pass (`...rest`), including a `dangerouslySetInnerHTML` of your own, are forwarded to the element unchanged; sanitize such input yourself.
@@ -38,5 +39,5 @@ We aim to acknowledge reports within 72 hours and provide a remediation plan or 
 ## Release Integrity
 
 - The release workflow only releases commits on `main`, builds with a read-only token, without caches and with `npm ci --ignore-scripts`, packs the tarball right after the build (before tests run) and records its SHA-256, which the publish job re-checks.
-- Publishing uses npm trusted publishing (GitHub Actions OIDC, no long-lived npm token) from the protected `npm` GitHub environment, with a provenance attestation, once enabled by the maintainer; verify with `npm audit signatures`. Releases up to 1.8.1 were published manually and carry no provenance.
+- Publishing uses npm trusted publishing (GitHub Actions OIDC, no long-lived npm token) from the `npm` GitHub environment, with a provenance attestation. Verify it with `npm audit signatures`. 1.8.6 is the first release with provenance; earlier ones carry none.
 - GitHub Actions are pinned by commit SHA; Dependabot proposes npm and Actions updates after a 7-day cooldown.

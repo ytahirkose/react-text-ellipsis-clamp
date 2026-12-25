@@ -1,11 +1,11 @@
 # react-text-ellipsis-clamp
 
-> Lightweight, zero-dependency React component and headless hook for CSS multiline `line-clamp`, grapheme-safe middle/start truncation, inline expand/collapse toggles, LLM streaming-safe updates, and `ResizeObserver` overflow detection.
+> React component that cuts text to a number of lines and shows a "Show more" button only when something was cut. It can also shorten the middle or start of a string (file names, paths). A separate hook, `useTruncation`, reports whether an element you clamp yourself is cut. For a plain visual clamp with no button or overflow check, use CSS `-webkit-line-clamp` instead.
 
-- Version: 1.8.6
+- Version: 1.8.7
 - Peer dependency: `react >= 16.14.0` (unit tests on React 18 and 19; packed-tarball ESM/CJS/SSR smoke test on React 16.14, 17, 18, 19 and Node 18, 24, 26)
 - Runtime dependencies: 0
-- Bundle size: ~4.5 kB gzipped ESM (`dist/index.mjs`) and CJS (`dist/index.cjs`); the only import is `react` (classic `createElement`, no `react/jsx-runtime`)
+- Bundle size: about 5 kB gzipped, ESM (`dist/index.mjs`) and CJS (`dist/index.cjs`); the only import is `react` (classic `createElement`, no `react/jsx-runtime`)
 - RSC directive: `"use client";` at byte 0 of both ESM and CJS bundles
 - License: MIT
 - Repo: https://github.com/ytahirkose/react-text-ellipsis-clamp
@@ -44,7 +44,7 @@ import {
 - `alwaysShowToggle?: boolean` (default: `false`)
 - `tooltip?: boolean | string` (default: `false`)
 - `toggleClassName?: string` / `toggleStyle?: React.CSSProperties`
-- `streaming?: boolean` (default: `false`; rAF-coalesced overflow checks, zero-jitter CSS clamp during active streaming, immediate final measurement on `true -> false`)
+- `streaming?: boolean` (default: `false`; CSS clamp while true, overflow checked at most once per frame, final measurement when it turns false)
 - `as?: IntrinsicTagName` (default: `'div'`; polymorphic HTML element; inline tags such as `span` render `display: block` in JS modes)
 - `ref?: React.Ref<HTMLElement>` (supports React 19 ref cleanup callbacks)
 
@@ -54,7 +54,7 @@ Important: `mode="middle"`, `mode="start"`, `wordBoundary`, and `inlineToggle` r
 
 ## `useTruncation(ref, options?)`
 
-Headless hook for custom clamped components:
+Reports overflow for an element you clamp yourself. Use `-webkit-line-clamp` or Tailwind `line-clamp-*`, not the unprefixed `line-clamp` (its hidden lines cannot be measured):
 
 ```ts
 function useTruncation<T extends HTMLElement = HTMLElement>(
@@ -73,7 +73,7 @@ function useTruncation<T extends HTMLElement = HTMLElement>(
 };
 ```
 
-- Uses `ResizeObserver` with `ownerDocument.defaultView` `resize` event fallback (iframe- and SSR-safe), and re-measures (one animation frame) when `document.fonts` fires `loadingdone`.
+- Uses `ResizeObserver` with `ownerDocument.defaultView` `resize` event fallback (iframe- and SSR-safe), and re-measures (one animation frame) when web fonts finish loading.
 - Rebinds automatically when the ref element swaps (e.g. polymorphic tag changes).
 - Under `streaming: true`, coalesces layout reads to at most one `requestAnimationFrame`, cancels pending frames on unmount/exit, and ignores stale late callbacks via token guarding.
 
@@ -95,7 +95,7 @@ function useTruncation<T extends HTMLElement = HTMLElement>(
 </Ellipsis>
 ```
 
-### LLM Streaming Response (Zero-Jitter)
+### LLM streaming response
 
 ```tsx
 <Ellipsis as="p" maxLines={4} expandable streaming={isStreaming} tooltip>

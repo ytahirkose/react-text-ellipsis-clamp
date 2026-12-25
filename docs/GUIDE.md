@@ -1,28 +1,21 @@
 # react-text-ellipsis-clamp — Full Guide
 
-Complete reference for multiline CSS `line-clamp`, responsive `mode="middle"` truncation, inline `"Show more"` toggles (`inlineToggle`), `ResizeObserver` overflow detection, controlled/uncontrolled expansion, tooltips, polymorphic elements, and TypeScript usage.
+Every prop, common recipes, and prop maps for moving from other packages. You can try most of it in the [live demo](https://ytahirkose.github.io/react-text-ellipsis-clamp/).
 
-- **[Live Interactive Playground →](https://ytahirkose.github.io/react-text-ellipsis-clamp/)**
-- **[NPM Package →](https://www.npmjs.com/package/react-text-ellipsis-clamp)**
+If text only has to stop after a few lines, CSS `-webkit-line-clamp` is enough and you do not need this package. Use it when you need a "Show more" button, a way to know that text was cut, or a cut in the middle or at the start.
 
 ---
 
-## Why Outside-Clamp Toggle Rendering?
+## Where the button is rendered
 
-A common CSS `-webkit-line-clamp` pitfall is rendering a `"Show more"` button **inside** the clamped container. Because `-webkit-line-clamp` works together with `overflow: hidden`, the toggle button itself gets clipped whenever the text exceeds `maxLines`.
+A button inside a clamped element is clipped together with the text. The default button is therefore rendered after the element, as a sibling:
 
-`react-text-ellipsis-clamp` renders the text element and toggle button as a sibling fragment:
-
-```tsx
-<>
-  <div style={{ display: '-webkit-box', WebkitLineClamp: 2, overflow: 'hidden', ... }}>
-    {children}
-  </div>
-  <button type="button" aria-expanded={expanded}>Show more</button>
-</>
+```html
+<div style="display: -webkit-box; -webkit-line-clamp: 2; overflow: hidden">Your text</div>
+<button type="button" aria-expanded="false">Show more</button>
 ```
 
-Combined with `ResizeObserver`, the toggle is shown **only when text actually overflows** (unless `alwaysShowToggle` is enabled).
+The button is shown only while the text overflows. Set `alwaysShowToggle` to keep it visible.
 
 ---
 
@@ -48,7 +41,7 @@ Combined with `ResizeObserver`, the toggle is shown **only when text actually ov
 | `tooltip` | `boolean \| string` | `false` | Native `title` tooltip when truncated, or custom string |
 | `toggleClassName` | `string` | `undefined` | CSS class for default toggle button |
 | `toggleStyle` | `React.CSSProperties` | `undefined` | Inline style for default toggle button |
-| `streaming` | `boolean` | `false` | LLM streaming mode: CSS clamp only, rAF-coalesced overflow checks, final measurement when it turns `false` |
+| `streaming` | `boolean` | `false` | For text that is still arriving: CSS clamp only, one overflow check per frame, a final measurement when it turns `false` |
 | `as` | intrinsic tag name (`'div'`, `'p'`, `'span'`, …) | `'div'` | Polymorphic intrinsic HTML element. In JS modes inline tags (`span`, `a`, `code`, …) render `display: block` (your `style.display` wins) |
 | `title` | `string` | `undefined` | Explicit native `title` (overrides `tooltip`) |
 | `ref` | `React.Ref<HTMLElement>` | `undefined` | Forwarded ref to the clamped text element |
@@ -177,7 +170,7 @@ const props: EllipsisProps<'p'> = {
 
 ### 5. Middle Truncation for Filenames, Wallet Hashes, & URLs (`mode="middle"`)
 
-Preserves both the leading prefix and trailing extension/hash using DOM binary search & `ResizeObserver`:
+Keeps the start and the end of the string, and re-cuts when the element is resized:
 
 ```tsx
 import { Ellipsis } from 'react-text-ellipsis-clamp';
@@ -189,7 +182,7 @@ import { Ellipsis } from 'react-text-ellipsis-clamp';
 
 ### 6. Inline Same-Line Toggle (`inlineToggle`)
 
-When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText` / `collapseText`) is measured inside the text container on the same final line so binary search reserves space for `"truncated text... Show more"` without wrapping to a new line:
+With `expandable` and `inlineToggle`, the button sits at the end of the last visible line. Its width is measured with your styles, so the text leaves enough room for it:
 
 ```tsx
 <Ellipsis maxLines={2} expandable inlineToggle expandText="Show more" collapseText="Show less">
@@ -201,7 +194,7 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
 
 - `mode="end"` (default) uses pure CSS `line-clamp`: markup inside `children` (links, `<strong>`, …) is preserved and screen readers always get the full text.
 - `mode="middle"`, `mode="start"`, `wordBoundary` and `inlineToggle` use JS binary-search truncation, which renders a **plain string**. They therefore only apply when `children` is plain text (strings/numbers). If `children` contains elements, the component falls back to the CSS end clamp (with the toggle rendered below the block) and logs a development warning instead of silently flattening your markup.
-- When JS truncation shortens the text, the shortened string is `aria-hidden` and `user-select: none`, and the full text is rendered in a visually-hidden span. Assistive technology reads the complete content once, and selecting + copying the element copies the full original text. The trade-off: part of the visible shortened string cannot be selected on its own. `element.textContent` / `innerText` contain both strings; in tests, read the `aria-hidden` span for the visible text.
+- When JS truncation shortens the text, the shortened string is `aria-hidden` and `user-select: none`, and the full text is rendered in a visually-hidden span. Assistive technology reads the complete content once, and selecting + copying the element copies the full original text. The trade-off: part of the visible shortened string cannot be selected on its own. With `white-space: pre-line` or `pre-wrap` the copied text loses its line breaks. Find-in-page finds words in the hidden part, but the match is not visible until the text is expanded. `element.textContent` / `innerText` contain both strings; in tests, read the `aria-hidden` span for the visible text.
 - Measurement runs in a layout effect, so there is no flash of untruncated text on client-rendered pages. With SSR, the CSS end clamp is exact from the first byte. JS modes render the full text (and the toggle, if `expandable`) until hydration measures, which causes a one-frame change.
 
 ### 8. LLM Streaming & the Headless Hook
@@ -211,10 +204,11 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
   `requestAnimationFrame`, and runs a final measurement when streaming ends.
 - `useTruncation(ref, { contentKey, streaming })` gives you `isTruncated`, `hasMeasured` and
   `measure()` for elements you clamp yourself (e.g. Tailwind `line-clamp-2`). It never styles the
-  element.
+  element. Clamp with `-webkit-line-clamp`, not the unprefixed `line-clamp`: browsers that support the
+  standard property leave the hidden lines out of `scrollHeight`, so the hook cannot see them.
 - Both re-measure on `ResizeObserver`, on window `resize` (fallback), and when web fonts finish
-  loading (`document.fonts` `loadingdone`, coalesced to one animation frame).
-- `<Ellipsis>` re-measures when the *content* changes (text, fragments and host elements such as a
+  loading (at most once per animation frame).
+- `<Ellipsis>` re-measures when `className`, `style` or the *content* changes (text, fragments and host elements such as a
   rendered Markdown tree), not on every parent render, so long chat histories don't force a layout per
   streamed token. Component children (`<FormattedMessage/>`, `<Trans/>`, your own components) can
   render new text with the same props (locale switch, store update), so they are still re-measured on
@@ -222,7 +216,7 @@ When `expandable` and `inlineToggle` are enabled, the toggle button (`expandText
 
 #### AI SDK chat recipe
 
-With the Vercel AI SDK 5 `useChat` hook (`@ai-sdk/react`), pass the live status only to the message that is streaming:
+With the Vercel AI SDK `useChat` hook (`@ai-sdk/react`; checked with `ai` 7), pass the live status only to the message that is streaming:
 
 ```tsx
 import { useChat } from '@ai-sdk/react';
@@ -252,9 +246,8 @@ end-clamped with CSS and links stay clickable.
 
 ### 9. Layout Notes for JS Modes
 
-- JS truncation measures the element's own width (`getBoundingClientRect()`, falling back to
-  `offsetWidth` when they disagree, so CSS transforms such as `scale()` are ignored) against an
-  off-screen probe that copies the element's typography (including `direction`) and its nearest `lang`. Hyphenation
+- JS truncation measures the element's own computed width (CSS transforms and `zoom` do not affect it)
+  against an off-screen probe that copies the element's typography (including `direction`) and its nearest `lang`. Hyphenation
   and CJK line breaking match the real element.
 - Inline tags (`as="span"`, `a`, `code`, …) render with `display: block` in JS modes, because an inline
   box has no measurable width. In running text the element therefore starts on its own line. An
@@ -268,9 +261,9 @@ end-clamped with CSS and links stay clickable.
 
 ### 10. SSR & Browser Compatibility
 
-- **SSR Safe:** Avoids `window` / `ResizeObserver` access during server rendering (`renderToString` works cleanly).
-- **Modern Browsers:** Uses standard CSS `line-clamp` + `-webkit-line-clamp` (Chrome, Firefox 68+, Safari, Edge).
-- **Zero Bundled Runtime:** `react` is the only import of both ESM (`dist/index.mjs`) and CJS (`dist/index.cjs`). `scripts/verify-dist.mjs` fails the build otherwise.
+- Server rendering does not touch `window` or `ResizeObserver`.
+- The clamp uses `-webkit-line-clamp`, which Chrome, Edge, Safari and Firefox 68+ support.
+- `react` is the only import of both bundles.
 
 ---
 
@@ -333,8 +326,8 @@ Prop names below were checked against each package's npm README (December 2026).
 
 ## Development & Bundle Size
 
-- **ESM (`dist/index.mjs`):** ~9.9 KB minified (~4.5 KB gzipped)
-- **CJS (`dist/index.cjs`):** ~10.0 KB minified (~4.5 KB gzipped)
+- **ESM (`dist/index.mjs`):** about 11 KB minified, 5 KB gzipped
+- **CJS (`dist/index.cjs`):** about 11 KB minified, 5 KB gzipped
 - Budgets live in `.bundlesizerc.json` and are enforced by `npm run size:check` (run after `npm run build`; CI runs it)
 - **Dependencies:** 0 runtime dependencies
 - Development needs Node.js `^20.19 || ^22.13 || >=24`; CI runs the unit tests on Node 22, 24 and 26 (the published package supports Node.js >= 18; CI smoke-tests it on 18, 24 and 26)

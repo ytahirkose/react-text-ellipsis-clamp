@@ -4,7 +4,7 @@
 > text clamping: CSS `line-clamp`, grapheme-safe middle/start truncation, accessible
 > "Show more / Show less" toggles, LLM token-streaming mode, and overflow detection.
 
-- Version: 1.8.6
+- Version: 1.8.7
 - Install: `npm install react-text-ellipsis-clamp`
 - Peer dependency: `react >= 16.14.0`. CI: unit tests on React 18 and 19; the packed tarball is imported
   (ESM + CJS) and server-rendered with React 16.14, 17, 18 and 19 on Node 18, 24 and 26. Runtime dependencies: 0.
@@ -12,7 +12,7 @@
   import is `react` (classic `React.createElement`; no `react/jsx-runtime`).
 - `"use client";` is the first statement of both bundles, so it can be imported from React Server
   Component files (Next.js App Router) without a wrapper. Works with `renderToString` / streaming SSR.
-- Size: ~4.5 kB gzipped (ESM and CJS). `sideEffects: false`.
+- Size: about 5 kB gzipped (ESM and CJS). `sideEffects: false`.
 - Short index: `react-text-ellipsis-clamp/llms.txt`. This file: `react-text-ellipsis-clamp/llms-full.txt`.
 
 ## Exports
@@ -46,7 +46,7 @@ There is no default export. There are no other entry points besides `./llms.txt`
 | You already clamp with Tailwind/CSS and only need "is it truncated?" | `useTruncation(ref)` |
 | Hover shows the full text | `tooltip` |
 
-"Plain text" means `children` is a string, a number, or an array of those (e.g. `{count} items`).
+"Plain text" means `children` is a string, a number, a bigint, or an array of those (e.g. `{count} items`).
 If children contain elements, JS modes (`mode="middle" | "start"`, `wordBoundary`, `inlineToggle`)
 fall back to the CSS end clamp, the toggle moves below the block, and a development-only
 `console.warn` is logged. Markup is never flattened.
@@ -141,11 +141,12 @@ function useTruncation<T extends HTMLElement = HTMLElement>(
 ): { isTruncated: boolean; hasMeasured: boolean; measure: () => void };
 ```
 
-- `isTruncated` = `scrollHeight > clientHeight + 1 || scrollWidth > clientWidth + 1`. You must clamp
-  the element yourself (CSS `line-clamp`, `text-overflow: ellipsis` + `white-space: nowrap`,
+- `isTruncated` is true when `scrollHeight` / `scrollWidth` exceed the client size by more than 1px. Glyphs
+  that stick out of a tight line height do not count. You must clamp the element yourself
+  (`-webkit-line-clamp` or Tailwind `line-clamp-*`, `text-overflow: ellipsis` + `white-space: nowrap`,
   `max-height` + `overflow: hidden`, …).
 - Re-measures on `ResizeObserver` (falls back to the owner window's `resize`), on
-  `document.fonts` `loadingdone` (web fonts swapping in; coalesced to one animation frame), and when
+  web-font loads (fonts swapping in; coalesced to one animation frame), and when
   `maxLines`, `contentKey`, `streaming` or `disabled` change. Pass a primitive `contentKey` (the
   text), not a freshly created array/object, or every render re-measures.
 - `hasMeasured` is `false` until the element has a non-zero box (e.g. inside `display: none`).
@@ -162,7 +163,7 @@ With `streaming={true}`:
 
 Pass the live flag from your chat SDK (e.g. `status === 'streaming'`), not a constant `true`.
 
-`<Ellipsis>` re-measures when the content changes (text, fragments and host elements, e.g. a
+`<Ellipsis>` re-measures when `className`, `style` or the content changes (text, fragments and host elements, e.g. a
 rendered Markdown tree), not on every parent render, so a long chat history does not force one
 layout per message per token. Component children (`<Markdown>`, `<Trans>`, your own components)
 can render new text with identical props, so they are re-measured on every render, as before. For
@@ -203,7 +204,7 @@ export function AssistantMessage({ text, isStreaming }: { text: string; isStream
 If the message is rendered Markdown (elements as children), it is end-clamped with CSS and links
 stay clickable.
 
-### Vercel AI SDK 5 (`useChat`)
+### Vercel AI SDK (`useChat`, checked with `ai` 7)
 
 ```tsx
 import { useChat } from '@ai-sdk/react';
@@ -304,6 +305,9 @@ For JS modes also mock `clientWidth`, `offsetWidth` and a `scrollWidth` that gro
 - `ellipsisText` does not affect `mode="end"` without `wordBoundary`/`inlineToggle` (CSS draws `…`).
 - `tooltip` uses the native `title` attribute (not shown on touch devices).
 - `maxLines` on `useTruncation` does not apply any CSS.
+- With `useTruncation`, clamp with `-webkit-line-clamp`, not the unprefixed `line-clamp`: browsers that
+  support the standard property leave the hidden lines out of `scrollHeight`, so the hook reports `false`.
+- With `white-space: pre-line` / `pre-wrap`, text copied from a JS-truncated element loses its line breaks.
 
 ## Troubleshooting
 
